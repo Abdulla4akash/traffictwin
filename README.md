@@ -4,11 +4,11 @@
 
 TrafficTwin is a local research workbench for traffic and vehicular edge computing (VEC). Open a pair of runs, replay events, inspect roadside queues and export a report with the inputs behind each comparison.
 
-[**Download the offline demo**](examples/TrafficTwin-demo.zip?raw=true) · [First comparison](docs/demo_quickstart.md) · [Examples](examples/README.md) · [User guide](docs/user_guide.md) · [CLI](docs/cli_reference.md) · [Python API](docs/api_reference.md) · [All documentation](docs/index.md)
+[**Download the offline demo**](examples/TrafficTwin-demo.zip?raw=true) · [First comparison](docs/demo_quickstart.md) · [Examples](examples/README.md) · [User guide](docs/user_guide.md) · [CLI](docs/reference/generated/command_index.md) · [Python API](docs/api_reference.md) · [All documentation](docs/index.md)
 
 ![The TrafficTwin workbench comparing baseline and stressed demand. The chart shows roadside load over five minutes and a table shows completion, latency, trip time and queue length.](docs/images/workbench.png)
 
-To try it without installing anything, extract the [demo ZIP](examples/TrafficTwin-demo.zip?raw=true) and open `index.html`. Pick a variation and move the timeline to compare the two runs.
+To try it without installing anything, extract the [demo ZIP](examples/TrafficTwin-demo.zip?raw=true) and open `index.html`. Move the timeline to compare two runs, or choose **Replay → Jump to incident** to see what happened during the congestion example.
 
 ## Start locally
 
@@ -41,6 +41,7 @@ These deterministic examples demonstrate the software. Several inputs change tog
 | Goal | Where to start |
 | --- | --- |
 | Follow individual vehicles through an incident | [Replay example](examples/README.md#replay-a-congestion-incident) |
+| Create a new synthetic run | [Scenario Builder](examples/README.md#create-your-own-run) |
 | Change demand, incidents or infrastructure | [What-If Studio](docs/user_guide.md#what-if-studio) |
 | Inspect completed SUMO runs | [SUMO output import](docs/integration/sumo_output_adapter.md) · [Controlled example run](docs/integration/sumo_controlled_execution.md) |
 | Bring CSV, Parquet or a run bundle | [Data contract](docs/data_contract.md) · [Import examples](examples/README.md) |

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import streamlit as st
@@ -18,6 +18,7 @@ from traffictwin.metrics.catalogue import METRIC_DEFINITIONS, window_metric_cata
 from traffictwin.ui.charts import line_figure
 from traffictwin.ui.services.event_aligned import compute_event_aligned_for_ui
 from traffictwin.ui.services.models import ServiceError
+from traffictwin.ui.state import UiConfig
 from traffictwin.ui.tables import ColumnDisplay, table_column_config
 
 WINDOW_APPLICABLE_KEYS = sorted(window_metric_catalogue())
@@ -28,31 +29,31 @@ DEFAULT_METRIC = (
 )
 
 
-def _available_bundle_options() -> list[str]:
-    base = Path("tests/fixtures/bundles")
-    options: list[str] = []
-    if base.exists():
-        for child in sorted(base.iterdir()):
-            if child.is_dir() and (child / "manifest.yaml").exists():
-                options.append(str(child))
-    # Workspace bundles fallback
-    workspace = Path(st.session_state.get("selected_bundle_path", ""))
-    if workspace and str(workspace) not in options and workspace.exists():
-        options.append(str(workspace))
-    # Selected baseline/variation from session
-    for key in ("selected_baseline_run", "selected_variation_run"):
-        val = st.session_state.get(key)
-        if val and val not in options and Path(val).exists():
-            options.append(val)
-    if not options:
-        options = [
-            "tests/fixtures/bundles/baseline_valid",
-            "tests/fixtures/bundles/variation_valid",
-        ]
-    return options
+def _available_bundle_options(config: UiConfig) -> list[str]:
+    """Offer the active pair first, then other local workspace bundles."""
+
+    candidates: list[Path] = []
+    for key in ("selected_baseline_run", "selected_variation_run", "selected_bundle_path"):
+        value = st.session_state.get(key)
+        if value:
+            candidates.append(Path(value))
+    workspace = config.workspace_path
+    roots = (
+        [workspace / "bundles", workspace / "generated"]
+        if workspace is not None
+        else [config.default_fixture_path]
+    )
+    for root in roots:
+        candidates.extend(sorted(p.parent for p in root.glob("*/manifest.yaml")))
+    options = {
+        str(path): None
+        for path in candidates
+        if (path / "manifest.yaml").is_file() and not path.is_symlink()
+    }
+    return list(options)
 
 
-def render() -> None:
+def render(config: UiConfig) -> None:
     """Render the Event-Aligned Analysis workflow."""
 
     st.title("Event-Aligned Analysis")
@@ -66,7 +67,7 @@ def render() -> None:
         "Canonical time basis: utc_bundle_created_at_offset_v1 — timestamps are seconds offset from bundle created_at in UTC."  # noqa: E501
     )
 
-    options = _available_bundle_options()
+    options = _available_bundle_options(config)
     # Run/bundle selectors
     st.subheader("1. Select runs")
     st.caption(
@@ -75,11 +76,14 @@ def render() -> None:
     selected = st.multiselect(
         "Bundles (2–8)",
         options,
-        default=options[:2] if len(options) >= 2 else options,
+        default=options[:2],
         key="event_aligned_bundles",
     )
     if len(selected) < 2:
-        st.info("Select at least two bundles to build the aligned analysis.")
+        st.info(
+            "Select at least two bundles. Open a pair in Comparison or add a run "
+            "with Scenario Builder to make more bundles available."
+        )
         return
     if len(selected) > 8:
         st.error("Select at most 8 bundles.")
@@ -124,18 +128,16 @@ def render() -> None:
     from traffictwin.ingestion.bundle import validate_bundle
 
     for path_str in selected:
-        default_ts = "2026-07-17T12:00:05Z"
+        default_ts = ""
         try:
             result = validate_bundle(Path(path_str))
             if result.manifest and result.manifest.bundle.created_at.tzinfo is not None:
                 ca = result.manifest.bundle.created_at.astimezone(UTC)
                 # Suggest 5 seconds after creation for demo
-                suggested = ca.replace(microsecond=0) + __import__("datetime").timedelta(  # noqa: S110
-                    seconds=5
-                )
+                suggested = ca + timedelta(seconds=5)
                 default_ts = suggested.isoformat().replace("+00:00", "Z")
-        except Exception:  # noqa: S110
-            pass
+        except (OSError, ValueError):
+            st.caption("Enter an anchor manually. The bundle creation time is unavailable.")
         ts = st.text_input(
             f"Anchor for {Path(path_str).name}", value=default_ts, key=f"anchor_{path_str}"
         )

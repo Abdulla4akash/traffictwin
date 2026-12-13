@@ -3,9 +3,12 @@
 ## Unreleased
 
 - Added `traffictwin start` with eight local synthetic examples, workspace checks and a server-free preparation option. The full demonstration remains available.
+- Grouped terminal help by task and added `--version`, `-h` and `python -m traffictwin`. The [command index](docs/reference/generated/command_index.md) follows the registered CLI.
 - Added a scenario preview, searchable tool directory and quicker routes to comparison, replay, import and What-If Studio. Packaged the app theme, data contract samples and completed SUMO example with the Python distribution.
+- Updated Scenario Builder to preview current edits, keep new runs separate from the examples and open the result directly in Replay. Synthetic generation checks existing files and stages replacements before overwriting a bundle or experiment.
 - Fixed replay playback, manual stepping, single-frame handling and imported data labels. Separated sensor and roadside charts by source and unit.
-- Added a portable offline explorer and self-contained HTML comparison reports. Corrected the values shown for changed inputs and kept missing measurements distinct from zero.
+- Added a SUMO summary step selector, a shortcut to peak halting and a searchable trip table that distinguishes incomplete and never-departed vehicles.
+- Added an offline explorer with synchronised vehicle playback and task windows, plus self-contained HTML comparison reports. Corrected the values shown for changed inputs and kept missing measurements distinct from zero.
 - Reorganised the installation guide, example gallery and documentation index. Preserved the original handoff notes in [development history](docs/history/handoffs/README.md).
 
 ## v0.7.0 - 2026-08-03

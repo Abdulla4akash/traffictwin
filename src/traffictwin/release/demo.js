@@ -132,6 +132,8 @@ function showChart() {
     button.setAttribute("aria-pressed", String(button.textContent === signal));
   }
   if (missing) {
+    times = [];
+    showFrame();
     byId("missing").textContent = "This comparison needs " + signal.toLowerCase() +
       " readings for both runs. The variation has no samples for this trace.";
     return;
@@ -191,11 +193,135 @@ function showChart() {
     output.append(element("span", (i ? current.name : "Baseline") + "  " + text));
   });
   box.replaceChildren(chart);
+  const index = current.frames.findIndex(f => f.time === chosen);
+  if (index >= 0) frameSlider.value = index;
+  showFrame();
 }
+
+// The explorer and the workbench share recorded positions and precomputed event counts.
+// Keep the chart in sync by matching timestamps, never by estimating a missing position.
+let timer = null;
+let bounds;
+let firstIncident;
+const frameSlider = byId("frame");
+const frameIndex = () => Number(frameSlider.value);
+function pause() {
+  clearInterval(timer);
+  timer = null;
+  byId("play").textContent = frameIndex() === current.frames.length - 1 ? "Restart" : "Play";
+}
+
+function setFrame(index) {
+  frameSlider.value = index;
+  const point = current.frames[frameIndex()];
+  const sample = times.indexOf(point.time);
+  if (sample >= 0) {
+    byId("sample").value = sample;
+    showChart();
+  } else {
+    showFrame();
+  }
+}
+
+function prepareReplay() {
+  pause();
+  const frames = current.frames;
+  byId("replay").hidden = false;
+  byId("run-name").textContent = current.name;
+  byId("missing-replay").hidden = frames.length > 0;
+  byId("player").hidden = !frames.length;
+  if (!frames.length) return;
+  frameSlider.max = frames.length - 1;
+  const vehicles = frames.flatMap(f => f.vehicles);
+  const selected = byId("vehicle");
+  const keep = selected.value;
+  const ids = [...new Set(vehicles.map(v => v.id))].sort();
+  selected.replaceChildren(...ids.map(id => new Option(id, id)));
+  if (ids.includes(keep)) selected.value = keep;
+  bounds = ["x", "y"].map(axis => {
+    const values = vehicles.map(v => v[axis]);
+    return [Math.min(...values), Math.max(...values)];
+  });
+  firstIncident = frames.findIndex(f => f.incidents.length);
+  byId("incident").hidden = firstIncident < 0;
+  byId("end-time").textContent = number(frames.at(-1).time) + " s";
+  byId("play").disabled = frames.length < 2;
+}
+
+function showFrame() {
+  if (!current.frames.length) return;
+  const i = frameIndex();
+  const frame = current.frames[i];
+  const selected = byId("vehicle").value;
+  const vehicle = frame.vehicles.find(v => v.id === selected);
+  byId("previous").disabled = i === 0;
+  byId("next").disabled = i === current.frames.length - 1;
+  if (byId("next").disabled || timer === null) pause();
+  byId("at-time").textContent = number(frame.time) + " s";
+  frameSlider.setAttribute("aria-valuetext", number(frame.time) + " seconds");
+  byId("incident-name").textContent = frame.incidents.length ?
+    "Active incident · " + frame.incidents.join(", ").replaceAll("_", " ") :
+    number(frame.vehicles.length) + " recorded vehicle positions";
+  byId("incident-name").classList.toggle("active", frame.incidents.length > 0);
+  const speed = Number.isFinite(vehicle?.speed) ? number(vehicle.speed, 3) + " m/s" : "Speed unavailable";
+  byId("vehicle-detail").textContent = vehicle ?
+    [selected, "x " + number(vehicle.x, 3), "y " + number(vehicle.y, 3), speed, vehicle.lane ?? "Lane unavailable"].join("  ·  ") :
+    selected + " has no recorded position for this sample.";
+  const baselineFrame = baseline.frames.find(f => f.time === frame.time);
+  byId("window-time").textContent = "Task events · " + number(Math.max(0, frame.time - 60)) + "–" + number(frame.time) + " s";
+  byId("event-counts").replaceChildren();
+  for (const [name, f] of [["Baseline", baselineFrame], [current.name, frame]]) {
+    row("event-counts", name, f?.arrivals ?? "—", f?.completions ?? "—");
+  }
+  const box = byId("plane");
+  const w = box.clientWidth;
+  if (!w) return;
+  const [[left, right], [bottom, top]] = bounds;
+  const x = value => 24 + (w - 48) * (value - left) / (right - left || 1);
+  const y = value => 154 - 130 * (value - bottom) / (top - bottom || 1);
+  const scene = svg("svg", {role:"img", "aria-label":frame.vehicles.length +
+    " recorded positions at " + frame.time + " seconds. Use Follow vehicle for individual readings."});
+  for (let tick = 0; tick <= 4; tick++) {
+    const v = left + tick * (right - left) / 4;
+    scene.append(svg("line", {x1:x(v),x2:x(v),y1:8,y2:170,stroke:"#314A60"}));
+    scene.append(svg("text", {x:x(v),y:190,"text-anchor":"middle"}, number(v, 2)));
+  }
+  const previous = new Map((current.frames[i-1]?.vehicles ?? []).map(v => [v.id, v]));
+  for (const v of frame.vehicles) {
+    const colour = v.id === selected ? "#FFD478" : "#55DCC5";
+    const prior = previous.get(v.id);
+    if (prior) scene.append(svg("line", {
+      x1:x(prior.x), x2:x(v.x), y1:y(prior.y), y2:y(v.y), stroke:colour,
+      "stroke-width":3, opacity:.46, "stroke-linecap":"round"
+    }));
+    const marker = svg("g", {transform:"translate(" + x(v.x) + " " + y(v.y) + ")"});
+    marker.append(svg("title", {}, v.id + " · x " + v.x + " · y " + v.y));
+    if (v.id === selected) marker.append(svg("circle", {r:12,stroke:colour,fill:"none","stroke-width":1.5}));
+    marker.append(svg("rect", {x:-8,y:-4,width:16,height:8,rx:3,fill:colour}));
+    marker.append(svg("rect", {x:-3,y:-3,width:6,height:6,rx:1.4,fill:"#152C41"}));
+    scene.append(marker);
+  }
+  box.replaceChildren(scene);
+}
+byId("vehicle").addEventListener("change", showFrame);
+frameSlider.addEventListener("input", () => { pause(); setFrame(frameIndex()); });
+byId("play").addEventListener("click", () => {
+  if (timer !== null) { pause(); return; }
+  if (frameIndex() === current.frames.length - 1) setFrame(0);
+  byId("play").textContent = "Pause";
+  timer = setInterval(() => setFrame(frameIndex() + 1), 1200);
+});
+byId("previous").addEventListener("click", () => { pause(); setFrame(frameIndex() - 1); });
+byId("next").addEventListener("click", () => { pause(); setFrame(frameIndex() + 1); });
+byId("incident").addEventListener("click", () => { pause(); setFrame(firstIncident); });
+document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape") pause(); });
+
 function render() {
   current = variations[byId("scenario").selectedIndex];
   showMetrics();
   showInputs();
+  prepareReplay();
   showChart();
 }
 for (const item of variations) byId("scenario").add(new Option(item.name, item.scenario_id));
@@ -206,9 +332,9 @@ for (const label of signalNames) {
 }
 byId("scenario").addEventListener("change", render);
 byId("see-all").addEventListener("click", () => { byId("all-inputs").open = true; });
-byId("sample").addEventListener("input", showChart);
+byId("sample").addEventListener("input", () => { pause(); showChart(); });
 byId("chart").addEventListener("pointermove", event => {
-  if (event.pointerType !== "mouse") return;
+  if (event.pointerType !== "mouse" || timer !== null || !times.length) return;
   const bounds = byId("chart").getBoundingClientRect();
   const position = (event.clientX - bounds.x - 35) / (bounds.width - 49);
   const time = times[0] + position * (times.at(-1) - times[0]);

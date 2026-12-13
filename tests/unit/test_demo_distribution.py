@@ -49,6 +49,21 @@ def test_static_demo_uses_exact_inputs_and_keeps_previous_site_on_failure(tmp_pa
     baseline, stress, *_, partial = payload["scenarios"]
     assert stress["deltas"]["task.completion.rate"] == pytest.approx(12 / 54 - 31 / 33)
     assert baseline["traces"]["RSU load"][0] == [0.0, 45.6]
+    assert [frame["time"] for frame in stress["frames"]] == list(range(0, 301, 30))
+    incident = stress["frames"][5]
+    assert incident["arrivals"] == 11 and incident["completions"] == 3
+    assert incident["incidents"] == ["synthetic_congestion_pulse (synthetic-corridor-a)"]
+    assert not stress["frames"][3]["incidents"] and not stress["frames"][7]["incidents"]
+    assert len(incident["vehicles"]) == 20
+    assert incident["vehicles"][0] == {
+        "id": "veh-001",
+        "x": 132.5,
+        "y": 3.5,
+        "lane": "lane-2",
+        "speed": 7.879,
+    }
+    assert baseline["frames"][5]["arrivals"] == baseline["frames"][5]["completions"] == 7
+    assert not partial["frames"]
     assert partial["traces"]["RSU load"] == []
     assert "infra.queue_length.max" not in partial["deltas"]
     assert "private project" not in index

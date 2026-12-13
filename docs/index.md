@@ -18,7 +18,7 @@ TrafficTwin lets you compare two runs, inspect the inputs behind a change and tr
 
 ## Reference
 
-- [Command line](cli_reference.md), [generated help](reference/generated/cli_help.json) and [Python API](api_reference.md)
+- [Worked commands](cli_reference.md), [command index](reference/generated/command_index.md) and [Python API](api_reference.md)
 - [Workspace checks](doctor.md), [full demo](standalone_demo.md) and [reproducibility](reproducibility.md)
 - [Real workspaces](v07_usage.md), [source boundaries](integration/manchester_operational_history.md) and [security and privacy](security_and_privacy.md)
 - [Current architecture](architecture_current_release.md), [product design](traffictwin_product_design_v3.md) and [use cases](traffictwin_use_cases_v3.md)

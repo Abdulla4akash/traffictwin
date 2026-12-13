@@ -1,4 +1,4 @@
-/* Structural styles only. Native controls own focus, contrast and keyboard behavior. */
+/* Keep native keyboard behavior and focus rings. */
 [data-testid="stMainBlockContainer"] {
   padding: 3.7rem clamp(1.2rem, 3.8vw, 4.8rem) 4rem;
   max-width: 1480px;
@@ -16,6 +16,19 @@
 [data-testid="stMain"] h3 { font-size: 1.2rem; }
 [data-testid="stMetricValue"] { font-variant-numeric: tabular-nums; letter-spacing: -.035em; }
 [data-testid="stSidebarUserContent"] { padding-block: .25rem 1.6rem; }
+/* Dark themes need a light accent for text, and a deeper fill under white labels. */
+[data-testid="stMain"] button:is([kind="primary"],[kind="primaryFormSubmit"]):enabled {
+  background-color: #087669;
+  border-color: #087669;
+  color: #fff;
+}
+[data-testid="stMain"] button:is([kind="primary"],[kind="primaryFormSubmit"]):enabled:hover {
+  background-color: #076358;
+  border-color: #076358;
+}
+[data-testid="stMain"] button[data-variant="segmented_control"][aria-checked="true"] {
+  box-shadow: inset 0 -2px currentColor;
+}
 .st-key-tt_nav [data-testid="stCaptionContainer"] p {
   font-weight: 650;
   font-size: .69rem;
@@ -31,8 +44,11 @@
   background: #14b8a626;
   box-shadow: inset 3px 0 #26b9a2;
 }
+.st-key-tt_preview_ids [data-testid="stMetricValue"] { font-size: 1.12rem; }
 .st-key-tt_home [data-testid="stMetricValue"] { font-size: 1.65rem; }
-.st-key-tt_readout [data-testid="stMetricValue"] { font-size: 1.7rem; }
+.st-key-tt_readout [data-testid="stMetricValue"],
+.st-key-tt_sumo_counts [data-testid="stMetricValue"] { font-size: 1.7rem; }
+.st-key-tt_sumo_readout [data-testid="stMetricValue"] { font-size: 1.35rem; }
 .st-key-tt_eyebrow p { font-weight: 650; font-size: .75rem; letter-spacing: .1em; }
 @media (max-width: 700px) {
   [data-testid="stMainBlockContainer"] { padding-inline: 1.05rem; }
@@ -74,11 +90,14 @@
 .st-key-tt_player [data-testid="stMetricLabel"] p { font-size: .79rem; }
 .st-key-tt_player [data-testid="stButton"] button { border-radius: .55rem; }
 @media (max-width: 760px) {
-  .st-key-tt_counts [data-testid="stHorizontalBlock"] {
+  :is(.st-key-tt_counts,.st-key-tt_sumo_counts,.st-key-tt_sumo_readout) [data-testid="stHorizontalBlock"] {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: .5rem;
   }
-  .st-key-tt_counts [data-testid="stColumn"] { min-width: 0; width: 100%; }
+  :is(.st-key-tt_counts,.st-key-tt_sumo_counts,.st-key-tt_sumo_readout) [data-testid="stColumn"] {
+    min-width: 0;
+    width: 100%;
+  }
   .st-key-tt_player [data-testid="stText"] { overflow-wrap: anywhere; }
 }

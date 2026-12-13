@@ -51,7 +51,7 @@ linkColor = "#63e4cb"
 codeBackgroundColor = "#1b3047"
 
 [theme.dark]
-primaryColor = "#0d9488"
+primaryColor = "#52dfc4"
 backgroundColor = "#102035"
 secondaryBackgroundColor = "#1b3047"
 textColor = "#e2e8f0"

@@ -1,11 +1,41 @@
-# v0.7 Task-oriented Navigation Candidate
+# TrafficTwin navigation
+
+## Current workbench
+
+Run `uv run --locked --python 3.12 traffictwin start` from a checkout or
+[install the app](demo_quickstart.md). The app starts at the scenario workbench.
+The sidebar has shortcuts under **Workspace**, **Analysis** and **Explore**.
+Use **Find a tool** to jump directly to a page. **All tools** opens the full
+directory with a text filter and a category list. Use the sidebar button to
+reveal it on small screens.
+
+The [workbench entry point](../src/traffictwin/ui/workbench/app.py) registers
+the routes with `st.navigation(..., position="hidden")`. The
+[custom sidebar](../src/traffictwin/ui/workspace_navigation.py) reads the same
+route list, so a bookmarked page also works on first load. Both `/` and `/home`
+show Home. The router keeps the [original route IDs](../src/traffictwin/ui/navigation_v07.py).
+Normal launches and explicit workspaces keep the grouped router, even if an
+old shell sets `TRAFFICTWIN_V07_NAVIGATION=legacy`. To test the compatibility
+router directly in a checkout, start a clean shell with no
+`TRAFFICTWIN_WORKSPACE_PATH` or `TRAFFICTWIN_GROUPED_NAVIGATION_LOCK` and run
+the following command on macOS or Linux.
+
+```bash
+TRAFFICTWIN_V07_NAVIGATION=legacy uv run --locked streamlit run src/traffictwin/ui/workbench/app.py --server.address 127.0.0.1
+```
+
+## Original v0.7 design record
+
+The following notes describe the earlier candidate and its acceptance evidence.
+For current commands and route names, use the [user guide](user_guide.md).
+
 
 This document describes the implemented candidate foundation for `UX-01` from the
 [TrafficTwin v0.7 design](traffictwin-design-v0_7.md#13-product-information-architecture-and-visual-design).
 `UX-01` remains `planned`; making this the normal router does not accept its complete
 atomic-cutover gate.
 
-## Current behaviour
+### Candidate behaviour
 
 The ordinary v0.7 application uses the grouped router. No existing page has been
 removed, hidden, or made dependent on a Manchester source. The complete v0.6 radio router remains
@@ -35,7 +65,7 @@ campaign receipt file at a time — it never scans a directory, so no campaign i
 person types its path. All five are outside the normative 34-page migration inventory and cannot
 replace any v0.6 destination.
 
-## Page preservation
+### Page preservation
 
 All 34 current `UiPage` values have exactly one visible candidate route, unique URL path, Material
 Symbol, direct script under `src/traffictwin/ui/app_pages/`, and existing tested renderer. Page
@@ -47,7 +77,7 @@ inputs. Router-aware page actions preserve the legacy callback/state key for the
 invoke `st.switch_page` from normal top-level script execution for the candidate. The latter is
 deliberately not called inside a widget callback, where Streamlit treats its rerun as a no-op.
 
-## Acceptance evidence
+### Acceptance evidence
 
 Automated checks currently prove:
 
@@ -72,7 +102,7 @@ Automated checks currently prove:
 - live-browser acceptance of direct-route refresh, Home-to-Guided page action, and browser
   back/forward history. This check found and drove the top-level page-action correction above.
 
-## Remaining acceptance gates
+### Remaining acceptance gates
 
 The development-router default does not make `UX-01` implemented. Release acceptance still
 requires:

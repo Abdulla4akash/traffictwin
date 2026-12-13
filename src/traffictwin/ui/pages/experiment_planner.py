@@ -352,7 +352,7 @@ def _render_registered_protocol(protocol: ExperimentProtocol) -> None:
         )
         bundle_path = st.text_input(
             "Completed bundle directory or ZIP",
-            placeholder="tests/fixtures/bundles/baseline_valid",
+            placeholder="Path to a folder with manifest.yaml, or a bundle ZIP",
             key=f"protocol-bundle-path-{protocol.experiment.experiment_id}",
         )
         if st.button(

@@ -26,6 +26,10 @@ uv run --locked traffictwin integration sumo metrics src/traffictwin/resources/e
 
 Expect 142 observations. Of these, 127 vehicles departed, 41 completed a trip and 15 never departed. Inspect incomplete trips before interpreting journey times. The 1,800 network summary rows have their own time axis.
 
+In **Network**, select **Peak halting**. The slider goes to step 1,743 (174.2 s), the first recorded maximum. SUMO reports 86 running vehicles, 76 halting and a mean speed of 1.7 m/s. **Last** shows the final sample at 179.9 s. Every recorded step is selectable, including steps omitted from the overview of a longer run.
+
+In **Trip records**, filter by **Incomplete** to see the 86 vehicles that departed without completing their journeys. **Never departed** lists 15 other records. Choose **Completed** and search for `vertic.0` to inspect a trip with a recorded arrival. Filters affect the displayed records only. Trip metrics still describe the full set of departed vehicles.
+
 ## Supported Contract
 
 Adapter version `1.0` is validated for SUMO `1.27.x`.

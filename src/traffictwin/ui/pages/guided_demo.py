@@ -28,6 +28,7 @@ from traffictwin.integration.manchester.bods_live_control import (
     load_bods_live_control_state,
     project_bods_live_scene_for_display,
 )
+from traffictwin.reporting.readout import format_measurement
 from traffictwin.ui.components.badges import badge_row, status_badge
 from traffictwin.ui.components.cards import (
     fingerprint_summary,
@@ -84,9 +85,15 @@ from traffictwin.ui.manchester_operations import (
     visible_layer_ids,
     webtris_chart_rows,
 )
-from traffictwin.ui.navigation import activate_page, render_page_header, switch_to_script
+from traffictwin.ui.navigation import (
+    activate_page,
+    open_run_pair,
+    render_page_header,
+    switch_to_script,
+)
 from traffictwin.ui.services import ServiceError
 from traffictwin.ui.state import UiConfig
+from traffictwin.ui.tables import changed_input_rows, table_column_config
 from traffictwin.ui.tos_context import active_tos_package
 
 # Stable session-state intent for built-in E2 mode — shared with Home.
@@ -499,8 +506,27 @@ def _render_synthetic_tour(config: UiConfig, state: GuidedTourState) -> None:
     _render_tour_progress(state)
     st.markdown(f"### {stage.title}")
     _render_synthetic_stage(stage.key, report)
+    if stage.key == "takeaway":
+        with st.container(horizontal=True):
+            for page, label, icon in (
+                (UiPage.COMPARE, "Open this comparison", "compare_arrows"),
+                (UiPage.OPERATIONS, "Replay stressed demand", "play_circle"),
+            ):
+                st.button(
+                    label,
+                    icon=f":material/{icon}:",
+                    key=f"guided_tour_open_{page.name}",
+                    on_click=_continue_from_tour,
+                    args=(assessment.baseline_bundle, assessment.variation_bundle, page),
+                    width="stretch",
+                )
     _render_tour_controls(state)
     render_stage_ticker()
+
+
+def _continue_from_tour(baseline: Path, variation: Path, page: UiPage) -> None:
+    exit_tour()
+    open_run_pair(baseline, variation, page)
 
 
 def _render_synthetic_unavailable(assessment: SyntheticDemoAssessment) -> None:
@@ -531,38 +557,25 @@ def _lens_row(report: ConsequenceLensReport, metric_key: str) -> ConsequenceMetr
     return None
 
 
-def _format_scalar(value: object, unit: str | None) -> str:
-    if value is None:
-        return "unavailable"
-    if isinstance(value, bool):
-        return str(value)
-    if isinstance(value, int | float):
-        if unit == "ratio":
-            return f"{float(value) * 100:.1f}%"
-        rendered = f"{value:,}" if isinstance(value, int) else f"{value:,.1f}"
-        return f"{rendered} {unit}" if unit and unit != "count" else rendered
-    return str(value)
-
-
 def _baseline_metric(report: ConsequenceLensReport, metric_key: str) -> None:
     row = _lens_row(report, metric_key)
-    if row is None or row.status != "available":
+    if row is None or row.status not in {"available", "partial"}:
         st.metric(label=metric_key, value="unavailable", border=True)
         return
-    st.metric(label=row.label, value=_format_scalar(row.baseline, row.unit), border=True)
+    st.metric(label=row.label, value=format_measurement(row.baseline, row.unit), border=True)
 
 
 def _consequence_metric(report: ConsequenceLensReport, metric_key: str) -> None:
     row = _lens_row(report, metric_key)
-    if row is None or row.status != "available":
+    if row is None or row.status not in {"available", "partial"}:
         st.metric(label=metric_key, value="unavailable", border=True)
         return
     delta = None
-    if row.relative_delta is not None:
-        delta = f"{row.relative_delta * 100:+.1f}% vs baseline"
+    if row.absolute_delta is not None:
+        delta = format_measurement(row.absolute_delta, row.unit, change=True)
     st.metric(
         label=row.label,
-        value=_format_scalar(row.variation, row.unit),
+        value=format_measurement(row.variation, row.unit),
         delta=delta,
         delta_color="off",
         border=True,
@@ -580,9 +593,8 @@ def _render_synthetic_stage(stage_key: str, report: ConsequenceLensReport) -> No
     variation_identity = report.variation_identity
     if stage_key == "baseline":
         st.markdown(
-            "TrafficTwin generates the `baseline` preset with a fixed random "
-            "seed. The same inputs always produce the same evidence, so this "
-            "demo is reproducible on any machine."
+            "Start with the baseline. A fixed random seed lets you reproduce these "
+            "trips with the same generator and inputs."
         )
         with st.container(horizontal=True):
             _baseline_metric(report, "trip.records.count")
@@ -594,13 +606,17 @@ def _render_synthetic_stage(stage_key: str, report: ConsequenceLensReport) -> No
         )
     elif stage_key == "variation":
         st.markdown(
-            "The `stressed_demand` preset varies the same scenario under "
-            "declared parameter changes — the incident and demand pressure "
-            "are part of the deterministic configuration, not a live event."
+            "Stressed demand combines higher demand with a simulated incident. "
+            "Compare the settings in the two saved runs."
         )
-        changed = report.changed_seed_parameters
+        changed = changed_input_rows(report.changed_seed_parameters)
         if changed:
-            st.dataframe(changed, hide_index=True, width="stretch")
+            st.dataframe(
+                changed,
+                hide_index=True,
+                width="stretch",
+                column_config=table_column_config(changed),
+            )
         else:
             st.caption("No changed seed parameters were recorded for this pair.")
         st.caption(
@@ -611,8 +627,7 @@ def _render_synthetic_stage(stage_key: str, report: ConsequenceLensReport) -> No
     elif stage_key == "compatibility":
         compatibility = report.compatibility
         st.markdown(
-            "A comparison is valid only when both runs satisfy the comparison "
-            "contract. TrafficTwin checks this; it is never assumed."
+            "Check that the runs share an experiment, a random seed and a metric definition."
         )
         st.markdown(
             f"- Same experiment: **{_tri_state_label(compatibility.same_experiment)}** "
@@ -631,24 +646,24 @@ def _render_synthetic_stage(stage_key: str, report: ConsequenceLensReport) -> No
                 "stay unavailable rather than estimated."
             )
     elif stage_key == "traffic":
-        st.markdown("Selected traffic consequences of the stressed variation:")
+        st.markdown("How did journeys change under stressed demand?")
         with st.container(horizontal=True):
             _consequence_metric(report, "trip.duration.mean_s")
             _consequence_metric(report, "trip.duration.p95_s")
             _consequence_metric(report, "trip.completion.rate")
         st.caption(
-            "Values come from the existing consequence-lens projection over "
-            "stored metrics; nothing is recomputed for this demo."
+            "Changes are measured from the baseline. A rate change is shown in "
+            "percentage points (pp)."
         )
     elif stage_key == "vec":
-        st.markdown("Selected VEC (vehicular edge computing) consequences:")
+        st.markdown("How did vehicular edge computing (VEC) tasks change?")
         with st.container(horizontal=True):
             _consequence_metric(report, "task.completion.rate")
             _consequence_metric(report, "task.latency.mean_ms")
             _consequence_metric(report, "task.incomplete.rate")
         st.caption(
-            "Task and latency metrics describe the synthetic VEC workload "
-            "attached to the scenario, under the same comparison contract."
+            "These tasks belong to the synthetic workload. Rate changes are in "
+            "percentage points (pp) and latency changes are in milliseconds."
         )
     elif stage_key == "provenance":
         st.markdown(
@@ -676,40 +691,26 @@ def _render_synthetic_stage(stage_key: str, report: ConsequenceLensReport) -> No
 
 
 def _render_synthetic_takeaway(report: ConsequenceLensReport) -> None:
-    duration = _lens_row(report, "trip.duration.mean_s")
-    completion = _lens_row(report, "task.completion.rate")
-    parts: list[str] = []
-    if (
-        duration is not None
-        and duration.status == "available"
-        and duration.relative_delta is not None
-    ):
-        parts.append(f"mean trip duration changed {duration.relative_delta * 100:+.0f}%")
-    if (
-        completion is not None
-        and completion.status == "available"
-        and completion.relative_delta is not None
-    ):
-        parts.append(f"task completion rate changed {completion.relative_delta * 100:+.0f}%")
-    if parts:
+    for key in ("task.completion.rate", "trip.duration.mean_s"):
+        row = _lens_row(report, key)
+        if row is None or row.status not in {"available", "partial"}:
+            continue
+        start = format_measurement(row.baseline, row.unit)
+        end = format_measurement(row.variation, row.unit)
+        change = format_measurement(row.absolute_delta, row.unit, change=True)
+        st.markdown(f"**{row.label}** · {start} → {end} ({change})")
+    count = len(report.changed_seed_parameters)
+    if count:
+        noun = "setting changed" if count == 1 else "settings changed"
         st.markdown(
-            f"**Takeaway.** Under the stressed variation, {' and '.join(parts)} "
-            "relative to the deterministic baseline."
+            f"**{count} {noun}.** This comparison shows the combined difference "
+            "between two runs. It cannot establish which input caused it."
         )
     else:
-        st.markdown(
-            "**Takeaway.** The headline consequence values are unavailable for "
-            "this pair, and they stay unavailable rather than estimated."
-        )
-    st.success(
-        "TrafficTwin turned one declared parameter change into a validated, "
-        "reproducible consequence comparison — with the evidence class and "
-        "the comparison contract visible at every step."
-    )
+        st.info("No changes to input settings were recorded for this pair.")
     st.caption(
-        "Deterministic synthetic evidence. Not Manchester observation, not a "
-        "live forecast. A comparison describes differences; it does not prove "
-        "causality."
+        "Values run from baseline to stressed demand. pp means percentage points. "
+        "Both runs use synthetic data. These results do not predict Manchester traffic."
     )
 
 

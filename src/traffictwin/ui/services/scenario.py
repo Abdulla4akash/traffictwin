@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import yaml
@@ -101,9 +102,16 @@ def build_synthetic_config_from_form(
     """Validate Scenario Builder form data with the generator config model."""
 
     try:
+        scenario_id = str(data["scenario_id"]).strip()
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:-]*", scenario_id):
+            return ServiceError(
+                "Choose a scenario ID that starts with a letter or number.",
+                "Use letters, numbers, dots, underscores, colons or hyphens. "
+                "Choose the output directory separately.",
+            )
         config = SyntheticScenarioConfig.model_validate(
             {
-                "scenario_id": str(data["scenario_id"]),
+                "scenario_id": scenario_id,
                 "name": str(data["name"]),
                 "description": str(data["description"]),
                 "experiment_id": str(data.get("experiment_id") or "exp-standalone-demo"),
@@ -224,7 +232,7 @@ def preview_synthetic_scenario(config: SyntheticScenarioConfig) -> ScenarioPrevi
         expected_files.append("traffic_obs.csv")
     if config.include_trips:
         expected_files.append("trips.csv")
-    if config.include_incidents:
+    if config.include_incidents and config.incident_schedule:
         expected_files.append("incidents.csv")
     summary: list[dict[str, object]] = [
         {"field": "scenario_id", "value": config.scenario_id},

@@ -12,7 +12,6 @@ from traffictwin.provenance.differences import difference_contribution_report_to
 from traffictwin.ui.components.badges import badge_markdown, provenance_badge
 from traffictwin.ui.components.first_run import first_run_guidance
 from traffictwin.ui.components.scenario_preview import comparison_table
-from traffictwin.ui.formatting import format_number
 from traffictwin.ui.labels import UiPage
 from traffictwin.ui.navigation import activate_page
 from traffictwin.ui.services import (
@@ -24,7 +23,12 @@ from traffictwin.ui.services import (
     validate_bundle_for_ui,
 )
 from traffictwin.ui.services.reports import comparison_html_for_ui
-from traffictwin.ui.tables import ColumnDisplay, comparison_rows, table_column_config
+from traffictwin.ui.tables import (
+    ColumnDisplay,
+    changed_input_rows,
+    comparison_rows,
+    table_column_config,
+)
 
 
 def _provenance_badge(synthetic_flag: object) -> str:
@@ -252,21 +256,10 @@ def _render_compatibility(report: ComparisonReport) -> None:
         )
 
 
-def _input_value(value: object) -> str:
-    return "Not set" if value is None else format_number(value, digits=10)
-
-
 def _render_inputs(report: ComparisonReport) -> None:
     st.subheader("Changed scenario parameters")
     if report.changed_seed_parameters:
-        change_rows = [
-            {
-                "path": change["path"],
-                "baseline": _input_value(change["baseline"]),
-                "variation": _input_value(change["variation"]),
-            }
-            for change in report.changed_seed_parameters
-        ]
+        change_rows = changed_input_rows(report.changed_seed_parameters)
         st.dataframe(
             change_rows,
             hide_index=True,

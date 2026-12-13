@@ -21,7 +21,7 @@ from traffictwin.ui.components.badges import badge_markdown, badge_row
 from traffictwin.ui.components.cards import section_header
 from traffictwin.ui.demo_workspace_service import resolve_effective_demo_paths
 from traffictwin.ui.labels import UiPage
-from traffictwin.ui.navigation import activate_page, render_page_header
+from traffictwin.ui.navigation import activate_page, open_run_pair, render_page_header
 from traffictwin.ui.services import (
     ServiceError,
     WhatIfPairRequest,
@@ -613,7 +613,7 @@ def render(config: UiConfig) -> None:
                                 f"{mapped} "
                                 f"supported field(s) of {cid}."
                             )
-                c1, c2, c3 = st.columns(3)
+                c1, replay, c2, c3 = st.columns(4)
                 with c1:
                     st.button(
                         "Open Compare (pre-filled)",
@@ -624,6 +624,19 @@ def render(config: UiConfig) -> None:
                         args=(
                             receipt.baseline_bundle_path or "",
                             receipt.variation_bundle_path or "",
+                        ),
+                    )
+                if receipt.baseline_bundle_path and receipt.variation_bundle_path:
+                    replay.button(
+                        "Replay variation",
+                        icon=":material/play_circle:",
+                        key="whatif_replay",
+                        width="stretch",
+                        on_click=open_run_pair,
+                        args=(
+                            Path(receipt.baseline_bundle_path),
+                            Path(receipt.variation_bundle_path),
+                            UiPage.OPERATIONS,
                         ),
                     )
                 with c2:

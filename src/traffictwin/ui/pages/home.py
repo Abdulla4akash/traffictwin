@@ -205,10 +205,10 @@ def _render_v07_home(config: UiConfig) -> None:
 def _render_research_links() -> None:
     with st.expander("Resource Strategy Explorer", icon=":material/hub:"):
         st.markdown("**E2 · Admitted VEC research**")
-        st.caption("Resource Strategy Explorer separates admitted results from design work.")
         st.caption(
-            "This simulation study uses four matched fleet draws for the Manchester incident "
-            "hour on 15 March 2024, 20:00–21:00. It is not Manchester observation or a forecast."
+            "Inspect real E2 research in Resource Strategy Explorer. The admitted simulation "
+            "uses four matched fleet draws for the Manchester incident hour on 15 March 2024, "
+            "20:00–21:00. It is not Manchester observation or a forecast."
         )
         st.button(
             "Inspect real E2 research",
@@ -217,8 +217,8 @@ def _render_research_links() -> None:
         )
         st.markdown("**E3 · Design only**")
         st.caption(
-            "The staged Dynamic Resource V2 design has no E3 research results. "
-            "Execution remains on hold."
+            "Inspect E3 Dynamic Resource V2 to review the design and execution hold. "
+            "No E3 research results are available."
         )
         st.button(
             "Inspect E3 Dynamic Resource V2",

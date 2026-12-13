@@ -3,14 +3,13 @@
 from __future__ import annotations
 
 import json
-import os
-import shutil
-import subprocess
-import sys
+from html import escape
 from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel
+from typer.main import get_command
+from typer.testing import CliRunner
 
 from traffictwin.annotations import (
     AnalystAnnotation,
@@ -29,6 +28,7 @@ from traffictwin.canonical.records import (
     VehicleStateRecord,
 )
 from traffictwin.case_studies import CaseStudyPackManifest
+from traffictwin.cli import app
 from traffictwin.config.capabilities import CapabilityManifest
 from traffictwin.diagnostics.cross_rule import (
     CrossRulePolicy,
@@ -1240,234 +1240,6 @@ MODEL_TYPES: dict[str, type[BaseModel]] = {
     "DeclarativeRuleContract": DeclarativeRuleContract,
 }
 
-CLI_COMMANDS = [
-    [],
-    ["start"],
-    ["validate-seed"],
-    ["normalise-seed"],
-    ["capabilities"],
-    ["doctor"],
-    ["archive"],
-    ["archive", "contract"],
-    ["archive", "create"],
-    ["archive", "verify"],
-    ["synthetic"],
-    ["synthetic", "presets"],
-    ["synthetic", "measurement-contract"],
-    ["synthetic", "generate-config"],
-    ["synthetic", "generate-preset"],
-    ["synthetic", "experiment-generate-preset"],
-    ["synthetic", "verify"],
-    ["synthetic", "case-study-pack"],
-    ["demo"],
-    ["demo", "initialise"],
-    ["demo", "reset"],
-    ["demo", "status"],
-    ["demo", "launch"],
-    ["compare"],
-    ["registry"],
-    ["registry", "init"],
-    ["registry", "inspect"],
-    ["registry", "migration-contract"],
-    ["registry", "migration-status"],
-    ["registry", "migrate"],
-    ["registry", "annotation-contract"],
-    ["registry", "annotation-add"],
-    ["registry", "annotation-list"],
-    ["registry", "search-contract"],
-    ["registry", "search"],
-    ["bundle"],
-    ["bundle", "validate"],
-    ["bundle", "inspect"],
-    ["bundle", "cache-contract"],
-    ["bundle", "cache-status"],
-    ["bundle", "cache-validate"],
-    ["bundle", "import"],
-    ["bundle", "batch-validate"],
-    ["bundle", "batch-import"],
-    ["bundle", "stream-validate"],
-    ["bundle", "stream-import"],
-    ["bundle", "report"],
-    ["manifest"],
-    ["manifest", "contract"],
-    ["manifest", "infer"],
-    ["manifest", "confirm"],
-    ["manifest", "files"],
-    ["manifest", "apply"],
-    ["metrics"],
-    ["metrics", "compute"],
-    ["metrics", "plugin-api"],
-    ["metrics", "report"],
-    ["metrics", "windows"],
-    ["evidence"],
-    ["evidence", "build"],
-    ["report"],
-    ["report", "run"],
-    ["report", "compare"],
-    ["report", "diagnostics"],
-    ["report", "full"],
-    ["report", "diff-contract"],
-    ["report", "diff"],
-    ["report", "latex-contract"],
-    ["report", "latex-metrics"],
-    ["report", "latex-comparison"],
-    ["report", "latex-study"],
-    ["report", "latex-rules"],
-    ["release"],
-    ["release", "status"],
-    ["release", "stage-demo-site"],
-    ["release", "v07-durable-preview"],
-    ["release", "v07-durable-create"],
-    ["release", "v07-real-preflight"],
-    ["release", "v07-real-launch"],
-    ["release", "v07-operational-history-status"],
-    ["release", "v07-operational-day-preview"],
-    ["experiment"],
-    ["experiment", "summarise"],
-    ["experiment", "study-contract"],
-    ["experiment", "statistical-study"],
-    ["experiment", "n-way-contract"],
-    ["experiment", "n-way-ranking"],
-    ["experiment", "equivalence-contract"],
-    ["experiment", "equivalence-study"],
-    ["experiment", "regression-contract"],
-    ["experiment", "regression-golden"],
-    ["experiment", "regression-gate"],
-    ["experiment", "power-contract"],
-    ["experiment", "power-analysis"],
-    ["experiment", "parameter-sweep-contract"],
-    ["experiment", "parameter-sweep"],
-    ["experiment", "mutation-contract"],
-    ["experiment", "mutate-scenario"],
-    ["experiment", "protocol"],
-    ["experiment", "match-bundle"],
-    ["experiment", "evidence"],
-    ["experiment", "winner-map"],
-    ["experiment", "portfolio"],
-    ["experiment", "portfolio-study"],
-    ["experiment", "track-init"],
-    ["experiment", "track-list"],
-    ["experiment", "track-update"],
-    ["diagnose"],
-    ["diagnose", "bundle"],
-    ["diagnose", "evidence"],
-    ["diagnose", "temporal"],
-    ["diagnose", "rule-contract"],
-    ["diagnose", "cross-rule-contract"],
-    ["diagnose", "cross-rule"],
-    ["diagnose", "rule-validate"],
-    ["diagnose", "rule-evaluate"],
-    ["diagnose", "fairness"],
-    ["diagnose", "energy"],
-    ["diagnose", "nearest-flip"],
-    ["diagnose", "report"],
-    ["diagnose", "evaluate"],
-    ["diagnose", "render"],
-    ["provenance"],
-    ["provenance", "metric"],
-    ["provenance", "window-metric"],
-    ["provenance", "contributors"],
-    ["provenance", "difference-contract"],
-    ["provenance", "difference-contributors"],
-    ["provenance", "graph-contract"],
-    ["provenance", "completeness-contract"],
-    ["provenance", "completeness"],
-    ["provenance", "comparison-completeness"],
-    ["provenance", "window-contributors"],
-    ["provenance", "rule"],
-    ["provenance", "run"],
-    ["provenance", "source"],
-    ["provenance", "export"],
-    ["participant-evaluation"],
-    ["participant-evaluation", "analyse-mock"],
-    ["integration"],
-    ["integration", "external"],
-    ["integration", "external", "contract"],
-    ["integration", "external", "discover"],
-    ["integration", "external", "inspect"],
-    ["integration", "sumo"],
-    ["integration", "sumo", "contract"],
-    ["integration", "sumo", "validate"],
-    ["integration", "sumo", "metrics"],
-    ["integration", "sumo", "import"],
-    ["integration", "vec"],
-    ["integration", "vec", "contract"],
-    ["integration", "vec", "snapshot"],
-    ["integration", "vec", "validate"],
-    ["integration", "vec", "preprocess"],
-    ["integration", "vec", "run"],
-    ["integration", "vec", "monitor-current"],
-    ["integration", "vec", "inspect"],
-    ["integration", "vec", "compare"],
-    ["integration", "vec", "export"],
-    ["integration", "vec", "research-contract"],
-    ["integration", "vec", "research-create"],
-    ["integration", "vec", "research-verify"],
-    ["integration", "tos"],
-    ["integration", "tos", "inspect"],
-    ["integration", "tos", "contract"],
-    ["integration", "tos", "validate"],
-    ["integration", "tos", "runs"],
-    ["integration", "tos", "import"],
-    ["integration", "tos", "metrics"],
-    ["integration", "tos", "replay"],
-    ["integration", "tos", "rsu-series"],
-    ["integration", "tos", "task-sample"],
-    ["integration", "tos", "diagnose"],
-    ["integration", "tos", "provenance"],
-    ["integration", "tos", "matrix"],
-    ["integration", "tos", "compare-campaigns"],
-    ["integration", "tos", "generalisation"],
-    ["integration", "tos", "training-runs"],
-    ["integration", "tos", "training"],
-    ["integration", "tos", "trace-summary"],
-    ["integration", "tos", "rsu-summary"],
-    ["integration", "tos", "task-summary"],
-    ["integration", "tos", "audit"],
-    ["integration", "tos", "report"],
-    ["integration", "tos", "atlas"],
-    ["integration", "tos", "results-pack"],
-    ["integration", "tos", "readiness"],
-    ["integration", "tos", "supervisor-pack"],
-    ["integration", "tos", "stage-public-atlas"],
-    ["integration", "manchester"],
-    ["integration", "manchester", "network"],
-    ["integration", "manchester", "network", "scope"],
-    ["integration", "manchester", "network", "acquire"],
-    ["integration", "manchester", "network", "decode"],
-    ["integration", "manchester", "network", "build"],
-    ["integration", "manchester", "network", "list"],
-    ["integration", "manchester", "network", "verify"],
-    ["integration", "manchester", "network", "verify-decode"],
-    ["integration", "manchester", "network", "status"],
-    ["integration", "manchester", "network", "connectivity"],
-    ["integration", "manchester", "workflow"],
-    ["integration", "manchester", "workflow", "status"],
-    ["integration", "manchester", "workflow", "decisions"],
-    ["integration", "manchester", "observation"],
-    ["integration", "manchester", "observation", "snapshots"],
-    ["integration", "manchester", "match"],
-    ["integration", "manchester", "match", "policy"],
-    ["integration", "manchester", "match", "ambiguity"],
-    ["integration", "manchester", "match", "candidates"],
-    ["integration", "manchester", "match", "review"],
-    ["integration", "manchester", "observation", "acquire"],
-    ["integration", "manchester", "run"],
-    ["integration", "manchester", "run", "preflight"],
-    ["integration", "manchester", "provider"],
-    ["integration", "manchester", "provider", "template"],
-    ["integration", "manchester", "provider", "status"],
-    ["integration", "manchester", "demand"],
-    ["integration", "manchester", "demand", "build"],
-    ["integration", "manchester", "evidence"],
-    ["integration", "manchester", "evidence", "lineage"],
-    ["integration", "manchester", "evidence", "export"],
-    ["integration", "manchester", "profile"],
-    ["integration", "manchester", "profile", "policy"],
-    ["integration", "manchester", "profile", "build"],
-    ["integration", "manchester", "profile", "inspect"],
-]
-
 
 def main() -> None:
     """Write generated reference JSON files."""
@@ -1477,7 +1249,9 @@ def main() -> None:
     _write_json("metric_catalogue.json", _metric_catalogue())
     _write_json("validation_codes.json", _validation_codes())
     _write_json("rule_catalogue.json", _rule_catalogue())
-    _write_json("cli_help.json", _cli_help())
+    commands = _commands()
+    _write_json("cli_help.json", _cli_help(commands))
+    _write_command_index(commands)
     _write_json("sumo_source_contract.json", sumo_source_contract().model_dump(mode="json"))
     _write_json(
         "vec_fcd_preprocessing_contract.json",
@@ -1772,10 +1546,63 @@ def _rule_catalogue() -> dict[str, Any]:
     }
 
 
-def _cli_help() -> dict[str, Any]:
-    executable = _traffictwin_executable()
+def _commands() -> dict[tuple[str, ...], str]:
+    """Walk the actual public command tree, including optional workflow groups."""
+
+    commands: dict[tuple[str, ...], str] = {}
+
+    def visit(node: object, path: tuple[str, ...]) -> None:
+        help_text = getattr(node, "short_help", None) or getattr(node, "help", "") or ""
+        commands[path] = " ".join(help_text.strip().split("\n\n", 1)[0].split())
+        for name, child in getattr(node, "commands", {}).items():
+            if not child.hidden:
+                visit(child, (*path, name))
+
+    visit(get_command(app), ())
+    return commands
+
+
+def _write_command_index(commands: dict[tuple[str, ...], str]) -> None:
+    groups = sorted({path[0] for path in commands if len(path) > 1})
+    lines = [
+        "# TrafficTwin command index",
+        "",
+        "[Installation](../../demo_quickstart.md) · [Worked commands](../../cli_reference.md) · "
+        "[Complete help in JSON](cli_help.json)",
+        "",
+        "Use `traffictwin start` to open the app. For options and required arguments, "
+        "append `-h` to any entry. For example, try `traffictwin report compare -h`.",
+        "",
+        " · ".join(f"[{name}](#{name})" for name in groups),
+        "",
+    ]
+    for group in ["", *groups]:
+        lines.extend(
+            [
+                "## " + (group or "Top-level commands"),
+                "",
+                "| Command | Purpose |",
+                "| --- | --- |",
+            ]
+        )
+        for path, purpose in commands.items():
+            if not path or (path[0] if len(path) > 1 else "") != group:
+                continue
+            label = f"`traffictwin {' '.join(path)}`"
+            if not group and path[0] in groups:
+                label = f"[{label}](#{path[0]})"
+            safe = escape(purpose, quote=False).replace("|", "&#124;")
+            lines.append(f"| {label} | {safe} |")
+        lines.append("")
+    lines.append("Generated from the public CLI by `scripts/generate_reference_docs.py`.")
+    (OUTPUT / "command_index.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def _cli_help(commands: dict[tuple[str, ...], str]) -> dict[str, Any]:
+    # Load TrafficTwin once. CliRunner exercises the same Typer argument parser
+    # as the console script and isolates stdout, stderr and terminal settings.
+    runner = CliRunner()
     env = {
-        **os.environ,
         "COLUMNS": "100",
         "NO_COLOR": "1",
         "TERM": "dumb",
@@ -1783,40 +1610,29 @@ def _cli_help() -> dict[str, Any]:
         "_TYPER_FORCE_DISABLE_TERMINAL": "1",
     }
     entries: list[dict[str, Any]] = []
-    for command in CLI_COMMANDS:
-        args = [executable, *command, "--help"]
-        completed = subprocess.run(  # noqa: S603 - fixed local CLI help commands only.
-            args,
-            cwd=ROOT,
-            env=env,
-            text=True,
-            capture_output=True,
-            check=False,
+    for command in commands:
+        # In a 100-column terminal Click wraps the Usage line at its default
+        # width cap of 80 minus the two-column margin. CliRunner overrides
+        # this width, so supply the same value as the installed executable.
+        result = runner.invoke(
+            app, [*command, "--help"], prog_name="traffictwin", env=env, terminal_width=78
         )
+        name = " ".join(["traffictwin", *command])
+        if result.exit_code:
+            raise RuntimeError(f"Cannot generate help for {name}") from result.exception
         entries.append(
             {
-                "command": " ".join(["traffictwin", *command]),
-                "args": command,
-                "exit_code": completed.returncode,
-                "stdout": completed.stdout,
-                "stderr": completed.stderr,
+                "command": name,
+                "args": list(command),
+                "exit_code": result.exit_code,
+                "stdout": result.stdout,
+                "stderr": result.stderr,
             }
         )
     return {
         "_meta": _metadata("traffictwin Typer --help output"),
         "commands": entries,
     }
-
-
-def _traffictwin_executable() -> str:
-    local_script = Path(sys.executable).parent / "traffictwin"
-    if local_script.exists():
-        return str(local_script)
-    found = shutil.which("traffictwin")
-    if found is not None:
-        return found
-    msg = "traffictwin console script not found; run `python -m pip install -e .` first"
-    raise RuntimeError(msg)
 
 
 def _write_json(name: str, payload: dict[str, Any]) -> None:

@@ -13,7 +13,7 @@ from traffictwin.metrics.comparison import ComparisonReport, ComparisonStatus, M
 from traffictwin.metrics.results import MetricCollection, MetricStatus, MetricValue
 from traffictwin.reporting.readout import format_measurement
 from traffictwin.ui.labels import UiPage
-from traffictwin.ui.navigation import activate_page
+from traffictwin.ui.navigation import open_run_pair
 from traffictwin.ui.services.examples import ExamplePair, example_pair
 from traffictwin.ui.services.models import ServiceError
 
@@ -119,19 +119,6 @@ def _render_chart(pair: ExamplePair, signal: str, label: str) -> None:
     st.plotly_chart(chart, width="stretch", config={"displayModeBar": False}, key="tt_signal")
 
 
-def _open_pair(pair: ExamplePair, destination: UiPage) -> None:
-    """Change the working selection only when the user explicitly leaves the preview."""
-
-    st.session_state["selected_baseline_run"] = str(pair.baseline.source_path)
-    st.session_state["selected_variation_run"] = str(pair.variation.source_path)
-    st.session_state["selected_bundle_path"] = str(pair.variation.source_path)
-    if destination is UiPage.OPERATIONS:
-        # An explicit handoff takes precedence over the last dataset used in Replay.
-        st.session_state["replay_selected_bundle_path"] = str(pair.variation.source_path)
-        st.session_state["replay_bundle_path"] = str(pair.variation.source_path)
-    activate_page(destination)
-
-
 def render_scenario_preview(workspace: Path) -> None:
     """Let a new user explore the sample pair before changing any workspace inputs."""
 
@@ -186,7 +173,7 @@ def render_scenario_preview(workspace: Path) -> None:
                     label,
                     key=f"tt_preview_{page.name}",
                     icon=f":material/{icon}:",
-                    on_click=_open_pair,
-                    args=(pair, page),
+                    on_click=open_run_pair,
+                    args=(pair.baseline.source_path, pair.variation.source_path, page),
                     width="stretch",
                 )

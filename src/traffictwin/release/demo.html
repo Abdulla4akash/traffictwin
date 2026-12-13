@@ -20,7 +20,7 @@
       TrafficTwin
     </div>
     <span class="scope">Synthetic-only demonstration</span>
-    <nav aria-label="On this page"><a href="#evidence">Data</a><a href="#reports">Reports ↓</a></nav>
+    <nav aria-label="On this page"><a href="#replay">Replay</a><a href="#evidence">Data</a><a href="#reports">Reports ↓</a></nav>
   </div>
 </header>
 <main id="workspace" class="wrap">
@@ -59,6 +59,45 @@
     </section>
   </div>
   <p class="explain">Each roadside unit (RSU) handles computing tasks. P95 is the 95th percentile. Changes are variation minus baseline. “pp” means percentage points.</p>
+  <section class="panel" id="replay" aria-labelledby="replay-title" hidden>
+    <div class="transport">
+      <h2 id="replay-title">Vehicle replay</h2>
+      <span id="run-name"></span>
+      <a href="#workspace">Change variation ↑</a>
+    </div>
+    <p id="missing-replay" hidden>This variation has no recorded vehicle positions. Choose a different variation to use replay.</p>
+    <div id="player">
+      <div class="transport controls">
+        <button id="play" type="button">Play</button>
+        <button id="previous" type="button" aria-label="Previous sample">Previous</button>
+        <button id="next" type="button" aria-label="Next sample">Next</button>
+        <button id="incident" type="button">Jump to incident</button>
+        <label for="vehicle">Follow vehicle</label>
+        <select id="vehicle"></select>
+      </div>
+      <div class="transport track">
+        <label for="frame" id="at-time"></label>
+        <input type="range" id="frame" min="0" step="1" value="0" aria-label="Replay time">
+        <span id="end-time"></span>
+      </div>
+      <div class="replay-body">
+        <div class="positions">
+          <p id="incident-name"></p>
+          <div id="plane"></div>
+          <div id="vehicle-detail"></div>
+        </div>
+        <div class="window">
+          <h3 id="window-time">Task events</h3>
+          <table>
+            <thead><tr><th>Run</th><th>Arrivals</th><th>Completions</th></tr></thead>
+            <tbody id="event-counts"></tbody>
+          </table>
+          <p class="caption">Counts cover the whole fleet. A completion can belong to a task that arrived earlier.</p>
+        </div>
+      </div>
+      <p class="caption">Each frame shows recorded samples only. Synthetic x and y coordinates use separate scales. The speed and lane are saved fields, independent of the plotted spacing.</p>
+    </div>
+  </section>
   <section class="panel" id="evidence">
     <h2>Data and provenance</h2>
     <details>

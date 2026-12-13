@@ -4,7 +4,9 @@ Start with a reproducible example. A useful bug report includes the command or p
 
 ## Set up a checkout
 
-Create a branch from current `main`. [Install uv](https://docs.astral.sh/uv/getting-started/installation/) and run the following commands from the repository root.
+Use a full Git clone and create a branch from current `main`. The release tests need Git history and two reference commits on research branches. A source ZIP is enough to run the app.
+
+[Install uv](https://docs.astral.sh/uv/getting-started/installation/) and run the following commands from the repository root.
 
 ```bash
 uv sync --locked --python 3.12 --extra dev --extra vec-runner
@@ -20,7 +22,7 @@ The development environment includes packages for the integration tests. The ord
 - Carry the evidence source, units, denominators and missing-value states through every display and export. Add a regression test that would have failed before the fix.
 - Keep demo changes synthetic. A missing optional integration should leave the core workflow usable. Preserve third-party notices and the exact bytes of archived inputs.
 - For interface changes, check the first visit, a return visit, narrow screens, light and dark modes and keyboard operation. Use readable labels and keep specialist controls discoverable.
-- For changed commands, refresh `docs/reference/generated` with `uv run --locked python scripts/generate_reference_docs.py`. For offline explorer changes, regenerate the ZIP with `uv run --locked python scripts/build_example_archive.py` and inspect it.
+- For changed commands, refresh the [command index](docs/reference/generated/command_index.md) and `docs/reference/generated` with `uv run --locked python scripts/generate_reference_docs.py`. For offline explorer changes, regenerate the ZIP with `uv run --locked python scripts/build_example_archive.py` and inspect it.
 
 ## Check the result
 

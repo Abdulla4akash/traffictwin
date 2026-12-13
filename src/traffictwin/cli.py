@@ -14,6 +14,7 @@ from typing import Annotated, cast
 import typer
 import yaml
 
+from traffictwin import __version__
 from traffictwin.annotations import (
     AnalystAnnotationRequest,
     AnalystAnnotationTargetKind,
@@ -585,7 +586,31 @@ from traffictwin.workspace_activation.cli import app as workspace_activation_cli
 app = typer.Typer(
     no_args_is_help=True,
     help="Compare traffic and edge-computing scenarios. Run 'traffictwin start' to begin.",
+    context_settings={"help_option_names": ["-h", "--help"]},
 )
+
+
+def _show_version(value: bool) -> None:
+    if value:
+        typer.echo(f"TrafficTwin {__version__}")
+        raise typer.Exit()
+
+
+@app.callback()
+def _main(
+    version: Annotated[
+        bool,
+        typer.Option(
+            "--version",
+            callback=_show_version,
+            is_eager=True,
+            help="Show the installed version and exit.",
+        ),
+    ] = False,
+) -> None:
+    """Shared top-level CLI options."""
+
+
 registry_app = typer.Typer(no_args_is_help=True, help="Metadata registry commands.")
 bundle_app = typer.Typer(no_args_is_help=True, help="Run-bundle commands.")
 metrics_app = typer.Typer(no_args_is_help=True, help="Deterministic metric commands.")
@@ -610,7 +635,10 @@ external_app = typer.Typer(
     help="General read-only external-source discovery and contract tools.",
 )
 tos_app = typer.Typer(no_args_is_help=True, help="Read-only TOS Data package tools.")
-sumo_app = typer.Typer(no_args_is_help=True, help="Import-only Eclipse SUMO result tools.")
+sumo_app = typer.Typer(
+    no_args_is_help=True,
+    help="Read completed SUMO outputs or run the controlled synthetic example.",
+)
 vec_app = typer.Typer(no_args_is_help=True, help="Capability-gated Randy/VEC workflows.")
 manchester_app = typer.Typer(
     no_args_is_help=True,
@@ -666,45 +694,50 @@ capsule_app = typer.Typer(
     no_args_is_help=True,
     help="Deterministic analysis-level study capsule builder and verifier.",
 )
-app.add_typer(registry_app, name="registry")
-app.add_typer(bundle_app, name="bundle")
-app.add_typer(metrics_app, name="metrics")
-app.add_typer(evidence_app, name="evidence")
-app.add_typer(experiment_app, name="experiment")
-app.add_typer(diagnose_app, name="diagnose")
-app.add_typer(provenance_app, name="provenance")
-app.add_typer(synthetic_app, name="synthetic")
-app.add_typer(demo_app, name="demo")
-app.add_typer(report_app, name="report")
-app.add_typer(archive_app, name="archive")
-app.add_typer(capsule_app, name="capsule")
-app.add_typer(release_app, name="release")
-app.add_typer(integration_app, name="integration")
-app.add_typer(participant_app, name="participant-evaluation")
-app.add_typer(manifest_app, name="manifest")
+app.add_typer(registry_app, name="registry", rich_help_panel="Manage the workspace")
+app.add_typer(bundle_app, name="bundle", rich_help_panel="Prepare data")
+app.add_typer(metrics_app, name="metrics", rich_help_panel="Analyse runs")
+app.add_typer(evidence_app, name="evidence", rich_help_panel="Trace and share")
+app.add_typer(experiment_app, name="experiment", rich_help_panel="Analyse runs")
+app.add_typer(diagnose_app, name="diagnose", rich_help_panel="Analyse runs")
+app.add_typer(provenance_app, name="provenance", rich_help_panel="Trace and share")
+app.add_typer(synthetic_app, name="synthetic", rich_help_panel="Prepare data")
+app.add_typer(demo_app, name="demo", rich_help_panel="Get started")
+app.add_typer(report_app, name="report", rich_help_panel="Trace and share")
+app.add_typer(archive_app, name="archive", rich_help_panel="Trace and share")
+app.add_typer(capsule_app, name="capsule", rich_help_panel="Trace and share")
+app.add_typer(release_app, name="release", rich_help_panel="Manage the workspace")
+app.add_typer(integration_app, name="integration", rich_help_panel="Prepare data")
+app.add_typer(participant_app, name="participant-evaluation", rich_help_panel="Analyse runs")
+app.add_typer(manifest_app, name="manifest", rich_help_panel="Prepare data")
 app.add_typer(
     baseline_registry_cli_app,
     name="baseline",
+    rich_help_panel="Manage the workspace",
     help="Manage baseline candidates, approvals, and promotion workflow.",
 )
 app.add_typer(
     evidence_admission_cli_app,
     name="evidence-admission",
+    rich_help_panel="Manage the workspace",
     help="Evidence admission inbox — human review queue for preregistration attachment",
 )
 app.add_typer(
     metric_contract_registry_cli_app,
     name="metric-contract",
+    rich_help_panel="Manage the workspace",
     help="Validate, merge, and fingerprint closed metric contracts",
 )
 app.add_typer(
     reproducibility_replay_cli_app,
     name="replay",
+    rich_help_panel="Trace and share",
     help="Verify and replay allowlisted deterministic analyses with fingerprint receipts.",
 )
 app.add_typer(
     workspace_activation_cli_app,
     name="workspace",
+    rich_help_panel="Manage the workspace",
     help="Local real-workspace activation wizard",
 )
 integration_app.add_typer(tos_app, name="tos")
@@ -1184,14 +1217,15 @@ def start_command(
         if prepare_only:
             typer.echo(f"Reports: {plan.workspace / 'reports'}")
             return
-        typer.echo(f"Opening http://127.0.0.1:{port}  ·  Press Ctrl+C to stop.")
+        verb = "Open" if headless else "Opening"
+        typer.echo(f"{verb} http://127.0.0.1:{port}  ·  Press Ctrl+C to stop.")
         run_launch_plan(plan)
     except (OSError, ValueError, RuntimeError) as exc:
         typer.echo(f"Could not start TrafficTwin: {exc}", err=True)
         raise typer.Exit(code=1) from exc
 
 
-@app.command("validate-seed")
+@app.command("validate-seed", rich_help_panel="Prepare data")
 def validate_seed(
     path: Annotated[Path, typer.Argument(exists=True, dir_okay=False, readable=True)],
 ) -> None:
@@ -1205,7 +1239,7 @@ def validate_seed(
     typer.echo(f"valid seed: {seed.seed_id}")
 
 
-@app.command("normalise-seed")
+@app.command("normalise-seed", rich_help_panel="Prepare data")
 def normalise_seed(
     source: Annotated[Path, typer.Argument(exists=True, dir_okay=False, readable=True)],
     destination: Annotated[Path, typer.Argument(dir_okay=False, writable=True)],
@@ -1220,7 +1254,7 @@ def normalise_seed(
     typer.echo(f"normalised seed: {document.seed.seed_id} -> {destination}")
 
 
-@app.command("capabilities")
+@app.command("capabilities", rich_help_panel="Prepare data")
 def capabilities() -> None:
     """Show the default export/import-only capability manifest."""
 
@@ -2237,7 +2271,7 @@ def compute_windowed_metrics_command(
         raise typer.Exit(code=1)
 
 
-@app.command("compare")
+@app.command("compare", rich_help_panel="Analyse runs")
 def compare_command(
     baseline: Annotated[str, typer.Argument()],
     variation: Annotated[str, typer.Argument()],
@@ -4135,7 +4169,7 @@ def synthetic_generate_preset_command(
     try:
         config = preset_config(name, random_seed=random_seed)
         destination = write_synthetic_bundle(config, output, overwrite=overwrite)
-    except (ValueError, FileExistsError) as exc:
+    except (ValueError, OSError) as exc:
         typer.echo(str(exc), err=True)
         raise typer.Exit(code=1) from exc
     result = validate_bundle(destination)
@@ -4166,7 +4200,7 @@ def synthetic_experiment_generate_preset_command(
             random_seeds=seed_values,
             overwrite=overwrite,
         )
-    except (ValueError, FileExistsError) as exc:
+    except (ValueError, OSError) as exc:
         typer.echo(str(exc), err=True)
         raise typer.Exit(code=1) from exc
     typer.echo(f"experiment: {name}")

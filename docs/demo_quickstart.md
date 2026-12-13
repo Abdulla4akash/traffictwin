@@ -4,7 +4,7 @@ Start with a synthetic example. You can inspect the numbers, change the scenario
 
 ## Try it without installing anything
 
-[Download the offline demo](../examples/TrafficTwin-demo.zip?raw=true), extract the folder and open `index.html`. Pick a variation and move the time slider. The baseline and five variations include precomputed metrics, input changes and diagnostic rule status. Keep the HTML files together so the report links work. The interactive charts use local JavaScript. You can read the five reports with scripts disabled.
+[Download the offline demo](../examples/TrafficTwin-demo.zip?raw=true), extract the folder and open `index.html`. Pick a variation and move the time slider. For **Stressed demand**, try **Replay → Jump to incident** and step forward to compare task events at 150 s. The baseline and five variations include precomputed metrics, input changes and diagnostic rule status. Keep the HTML files together so the report links work. The interactive charts use local JavaScript. You can read the five reports with scripts disabled.
 
 For a new scenario or your own files, install the app below.
 
@@ -72,7 +72,7 @@ Open `.traffictwin-demo/reports/first-comparison.html` locally. The workspace al
 
 | Symptom | What to do |
 | --- | --- |
-| `traffictwin` is missing | Run from the checkout with `uv run --locked traffictwin --help`, or use the executable in your virtual environment. |
+| `traffictwin` is missing | Run from the checkout with `uv run --locked traffictwin --help`, or run `python -m traffictwin start` with the interpreter you used to install the app. |
 | No browser opens | Open the printed local address. For manual control use `traffictwin start --headless`. |
 | The port is busy | Use `traffictwin start --port 8502` and open the new address. |
 | The directory is occupied or incomplete | Keep it for inspection. Choose a fresh location with `traffictwin start my-example`. |

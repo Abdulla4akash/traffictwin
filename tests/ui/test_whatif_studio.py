@@ -435,6 +435,7 @@ def test_compare_receives_generated_paths(tmp_path: Path, monkeypatch: MonkeyPat
     ("button_key", "destination", "bundle_field"),
     [
         ("whatif_open_compare", UiPage.COMPARE, None),
+        ("whatif_replay", UiPage.OPERATIONS, "variation_bundle_path"),
         ("whatif_inspect_baseline", UiPage.RUN_OVERVIEW, "baseline_bundle_path"),
         ("whatif_inspect_variation", UiPage.RUN_OVERVIEW, "variation_bundle_path"),
     ],
@@ -508,7 +509,11 @@ render_registered_page(page, config)
         }
     else:
         assert app.session_state["selected_bundle_path"] == receipt[bundle_field]
-        assert any(title.value == "Run Overview" for title in app.title)
+        if destination is UiPage.OPERATIONS:
+            assert app.selectbox(key="replay_bundle_path").value == receipt[bundle_field]
+            assert any(title.value == "Traffic replay" for title in app.title)
+        else:
+            assert any(title.value == "Run Overview" for title in app.title)
     assert not app.error
 
 

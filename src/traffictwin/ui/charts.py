@@ -11,6 +11,7 @@ import plotly.graph_objects as go
 from traffictwin.canonical.tables import CanonicalTables
 from traffictwin.diagnostics.threshold_sweep import ThresholdSensitivityReport
 from traffictwin.metrics.results import MetricCollection, MetricStatus
+from traffictwin.ui.state import active_incident_labels as active_incident_labels
 
 
 def traffic_series(tables: CanonicalTables) -> list[dict[str, object]]:
@@ -144,22 +145,6 @@ def corridor_snapshot_rows(
         rows,
         key=lambda row: (str(row["vehicle_id"]), cast(float, row["timestamp_s"])),
     )
-
-
-def active_incident_labels(
-    tables: CanonicalTables, timestamp_s: float, incident_type: str | None = None
-) -> list[str]:
-    """Return matched incident metadata without guessing spatial coordinates."""
-
-    return [
-        f"{incident.incident_type} ({incident.location or 'location unavailable'})"
-        for incident in tables.incidents
-        if incident.timestamp_s <= timestamp_s
-        and (incident_type is None or incident.incident_type == incident_type)
-        and (
-            incident.duration_s is None or timestamp_s <= incident.timestamp_s + incident.duration_s
-        )
-    ]
 
 
 def corridor_figure(

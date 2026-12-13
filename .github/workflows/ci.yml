@@ -11,6 +11,7 @@ jobs:
   test:
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
         python-version: ["3.11", "3.12"]
     env:
@@ -18,6 +19,10 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          # The release receipts verify ancestry and reference-only side branches.
+          fetch-depth: 0
+          persist-credentials: false
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -44,13 +49,14 @@ jobs:
       - name: Mypy
         run: uv run --locked mypy
 
-      - name: Tests
-        run: uv run --locked python -m pytest --cov=traffictwin --cov-report=term-missing
-
       - name: Generated reference consistency
         run: |
           uv run --locked python scripts/generate_reference_docs.py
           git diff --exit-code -- docs/reference/generated
+          test -z "$(git status --porcelain -- docs/reference/generated)"
+
+      - name: Tests
+        run: uv run --locked python -m pytest --cov=traffictwin --cov-report=term-missing
 
       - name: First comparison and offline example
         run: |
@@ -75,11 +81,24 @@ jobs:
       - name: Verify a clean wheel install outside the checkout
         run: |
           uv venv "$RUNNER_TEMP/tt-app"
-          uv pip install --python "$RUNNER_TEMP/tt-app/bin/python" dist/*.whl
+          extra=()
+          if [ "$UV_PYTHON" = "3.11" ]; then
+            extra+=("streamlit==1.58.0")
+          fi
+          uv pip install --python "$RUNNER_TEMP/tt-app/bin/python" dist/*.whl "${extra[@]}"
+          uv pip check --python "$RUNNER_TEMP/tt-app/bin/python"
           "$RUNNER_TEMP/tt-app/bin/python" scripts/check_installed_app.py --all-pages
 
+  container:
+    name: Standalone image
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
       - name: Build and exercise the standalone container
-        if: matrix.python-version == '3.12'
         run: |
           docker build -t traffictwin-ci .
           cid=$(docker run -d --network none traffictwin-ci)

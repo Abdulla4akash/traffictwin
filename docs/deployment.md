@@ -8,7 +8,7 @@ Use the offline explorer when a reader only needs to inspect examples. Use the l
 
 ![The offline explorer with a stressed-demand comparison, sampled chart, time control and readings for both runs.](images/offline-demo.png)
 
-The explorer contains one baseline and five synthetic variations. Select a signal and move the time control to compare a pair of samples. The metrics, rule statuses and reports are precomputed. Their values describe the entire run. The five HTML reports also open with JavaScript disabled.
+The explorer contains one baseline and five synthetic variations. Select a signal and move the time control to compare a pair of samples. Choose **Replay** to follow a vehicle through its recorded positions. **Play** advances one saved frame at a time. Task arrivals and completions refer to the displayed time window. The headline metrics, rule statuses and reports describe the entire run. The five HTML reports also open with JavaScript disabled.
 
 Generate your own local copy of the site from a checkout with [uv](https://docs.astral.sh/uv/getting-started/installation/).
 

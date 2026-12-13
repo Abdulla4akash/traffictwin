@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import csv
-import shutil
-import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -20,6 +18,7 @@ from traffictwin.ingestion.hashes import sha256_file
 from traffictwin.synthetic.config import SYNTHETIC_GENERATOR_VERSION, SyntheticScenarioConfig
 from traffictwin.synthetic.generator import SyntheticRunData, generate_run_data
 from traffictwin.synthetic.measurement import measurement_bundle_suffix
+from traffictwin.synthetic.output import stage_synthetic_output
 
 DETERMINISTIC_CREATED_AT = "2026-07-18T00:00:00Z"
 
@@ -110,20 +109,7 @@ def write_synthetic_bundle(
 ) -> Path:
     """Generate and publish one deterministic synthetic run bundle transactionally."""
 
-    destination = _validated_destination(output_dir)
-    if destination.exists():
-        if not overwrite:
-            msg = f"bundle destination already exists: {destination}"
-            raise FileExistsError(msg)
-        if not destination.is_dir():
-            raise ValueError(f"bundle destination is not a directory: {destination}")
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    temporary_root = Path(
-        tempfile.mkdtemp(prefix=f".{destination.name}-synthetic-", dir=destination.parent)
-    )
-    working = temporary_root / "payload"
-    working.mkdir()
-    try:
+    with stage_synthetic_output(output_dir, overwrite=overwrite) as (working, destination):
         data = generate_run_data(config)
         write_seed(data.seed, working / "seed.yaml")
         for kind, rows in data.rows.items():
@@ -133,42 +119,7 @@ def write_synthetic_bundle(
             yaml.safe_dump(manifest, sort_keys=False, allow_unicode=False),
             encoding="utf-8",
         )
-        _publish_transactionally(working, destination, temporary_root)
-    except Exception:
-        shutil.rmtree(temporary_root, ignore_errors=True)
-        raise
-    shutil.rmtree(temporary_root, ignore_errors=True)
     return destination
-
-
-def _validated_destination(output_dir: str | Path) -> Path:
-    raw = str(output_dir)
-    if not raw.strip():
-        raise ValueError("synthetic bundle destination must not be empty")
-    unresolved = Path(output_dir).expanduser()
-    if unresolved.is_symlink():
-        raise ValueError(f"synthetic bundle destination must not be a symbolic link: {unresolved}")
-    destination = unresolved.resolve(strict=False)
-    protected = (Path.cwd().resolve(), Path.home().resolve())
-    if any(destination == item or item.is_relative_to(destination) for item in protected):
-        raise ValueError(
-            "synthetic bundle destination must not be the current directory, home directory, "
-            "filesystem root, or one of their ancestors"
-        )
-    return destination
-
-
-def _publish_transactionally(working: Path, destination: Path, temporary_root: Path) -> None:
-    previous: Path | None = None
-    if destination.exists():
-        previous = temporary_root / "previous-destination"
-        destination.replace(previous)
-    try:
-        working.replace(destination)
-    except Exception:
-        if previous is not None and previous.exists() and not destination.exists():
-            previous.replace(destination)
-        raise
 
 
 def synthetic_bundle_id(config: SyntheticScenarioConfig) -> str:

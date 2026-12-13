@@ -19,7 +19,7 @@ from traffictwin.ui.formatting import format_scalar
 from traffictwin.ui.labels import UiPage
 from traffictwin.ui.navigation import navigation_button
 from traffictwin.ui.services import ServiceError
-from traffictwin.ui.tables import ColumnDisplay, table_column_config
+from traffictwin.ui.tables import ColumnDisplay, changed_input_rows, table_column_config
 
 
 def _provenance_badge(synthetic_flag: object) -> str:
@@ -374,14 +374,7 @@ def render() -> None:
     # Changed scenario parameters
     st.subheader("Changed scenario parameters")
     if report.changed_seed_parameters:
-        change_rows = [
-            {
-                "path": str(change.get("path", "")),
-                "baseline": str(change.get("baseline", "")),
-                "variation": str(change.get("variation", "")),
-            }
-            for change in report.changed_seed_parameters
-        ]
+        change_rows = changed_input_rows(report.changed_seed_parameters)
         st.dataframe(
             change_rows,
             hide_index=True,

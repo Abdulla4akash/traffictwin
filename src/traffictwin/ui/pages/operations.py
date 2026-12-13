@@ -239,7 +239,7 @@ def _render_player(
             corridor,
             width="stretch",
             key="replay_positions",
-            config={"displaylogo": False, "scrollZoom": False},
+            config={"displayModeBar": False, "scrollZoom": False},
         )
         st.caption(
             "Each dot shows the last recorded position. Hover for its time, speed and lane. "

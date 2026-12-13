@@ -124,6 +124,25 @@ def column_display(
     )
 
 
+def changed_input_rows(changes: Sequence[Mapping[str, object]]) -> list[dict[str, str]]:
+    """Keep numeric and categorical inputs in a consistent text column per run."""
+
+    def cell(value: object) -> str:
+        if value is None:
+            return "Not set"
+        return f"{value:.12g}" if isinstance(value, float) else str(value)
+
+    rows = []
+    for change in changes:
+        before, after = change.get("baseline"), change.get("variation")
+        left, right = cell(before), cell(after)
+        if left == right and before != after:
+            # Two genuinely different inputs must remain distinguishable after formatting.
+            left, right = repr(before), repr(after)
+        rows.append({"path": str(change["path"]), "baseline": left, "variation": right})
+    return rows
+
+
 def table_column_config(
     rows: Sequence[Mapping[str, object]],
     *,

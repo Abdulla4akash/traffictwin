@@ -2,9 +2,8 @@
 
 from __future__ import annotations
 
-import shutil
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -20,6 +19,7 @@ from traffictwin.metrics.engine_config import MetricEngineConfig
 from traffictwin.synthetic.bundles import write_synthetic_bundle
 from traffictwin.synthetic.config import SyntheticPolicyProfile
 from traffictwin.synthetic.generator import generate_run_data
+from traffictwin.synthetic.output import stage_synthetic_output
 from traffictwin.synthetic.scenarios import preset_config
 
 R3_EVIDENCE_KEYS = [
@@ -59,13 +59,14 @@ def generate_trivial_multi_algorithm_experiment(
 ) -> list[Path]:
     """Generate low-pressure bundles for multiple synthetic policy profiles."""
 
-    destination = Path(output_dir)
-    if destination.exists():
-        if not overwrite:
-            msg = f"experiment output already exists: {destination}"
-            raise FileExistsError(msg)
-        shutil.rmtree(destination)
-    destination.mkdir(parents=True)
+    with stage_synthetic_output(
+        output_dir, overwrite=overwrite, depth=1, experiment_id="exp-standalone-trivial"
+    ) as (working, destination):
+        paths = _write_trivial_experiment(working, random_seeds)
+    return [destination / path.relative_to(working) for path in paths]
+
+
+def _write_trivial_experiment(destination: Path, random_seeds: list[int] | None) -> list[Path]:
     seeds = random_seeds or [1, 2, 3]
     policies = [
         SyntheticPolicyProfile.ALWAYS_LOCAL,
@@ -102,12 +103,19 @@ def generate_synthetic_portfolio_study(
 ) -> SyntheticPortfolioStudyFixture:
     """Generate a fixed development/held-out portfolio workflow fixture."""
 
-    destination = Path(output_dir)
-    if destination.exists():
-        if not overwrite:
-            raise FileExistsError(f"portfolio study output already exists: {destination}")
-        shutil.rmtree(destination)
-    destination.mkdir(parents=True)
+    with stage_synthetic_output(
+        output_dir, overwrite=overwrite, depth=2, experiment_id=PORTFOLIO_STUDY_EXPERIMENT_ID
+    ) as (working, destination):
+        fixture = _write_portfolio(working, random_seeds)
+    return replace(
+        fixture,
+        bundle_paths=[destination / path.relative_to(working) for path in fixture.bundle_paths],
+    )
+
+
+def _write_portfolio(
+    destination: Path, random_seeds: list[int] | None
+) -> SyntheticPortfolioStudyFixture:
     seeds = random_seeds or [1, 2, 3]
     policies = [
         SyntheticPolicyProfile.ALWAYS_LOCAL,

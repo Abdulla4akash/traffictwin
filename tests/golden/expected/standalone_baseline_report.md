@@ -96,7 +96,7 @@
 
 - Synthetic records are deterministic software fixtures, not real-world validation.
 - Diagnostic outputs are candidate hypotheses and do not establish root causes.
-- No Randy/VEC, SUMO, live Manchester, near-live, or true-live integration is active.
+- Making this report uses saved evidence without running a simulator or refreshing a feed.
 
 ## Reproduction Commands
 

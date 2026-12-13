@@ -2,13 +2,18 @@
 
 The CLI is implemented with Typer in [src/traffictwin/cli.py](../src/traffictwin/cli.py). This reference covers existing commands only.
 
-Generated help output is available at [reference/generated/cli_help.json](reference/generated/cli_help.json).
+Browse the [command index](reference/generated/command_index.md) for every public command and its purpose. The [generated JSON](reference/generated/cli_help.json) includes complete option and argument help.
 
 ## General Behavior
 
 ```bash
+traffictwin --version
 traffictwin --help
+traffictwin start -h
+traffictwin integration sumo -h
 ```
+
+You can also invoke the CLI with `python -m traffictwin` from the Python environment where it was installed. This works when the console script directory is missing from your shell path.
 
 Most commands print human-readable summaries. Commands with `--format json` print machine-readable JSON. Validation or processing failures return non-zero exit codes.
 

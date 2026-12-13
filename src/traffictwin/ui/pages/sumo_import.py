@@ -19,6 +19,7 @@ from traffictwin.metrics.results import MetricStatus
 from traffictwin.resources import EXAMPLES
 from traffictwin.ui.components.badges import badge_markdown, badge_row
 from traffictwin.ui.components.cards import fingerprint_summary
+from traffictwin.ui.components.sumo_inspector import render_network, render_trips
 from traffictwin.ui.components.validation import render_validation_report
 from traffictwin.ui.labels import UiPage
 from traffictwin.ui.navigation import render_page_header
@@ -146,8 +147,8 @@ def _controlled_run_section(registry: Path) -> None:
         )
         st.caption(
             "Synthetic evidence only: not Manchester traffic, not Randy/VEC evidence, and "
-            "not real-world validation. Inspect the imported run below or through this "
-            "page's import view and Run Overview using the registry run id."
+            "not real-world validation. Inspect the result directory above or open "
+            "Run Overview with the registry run ID."
         )
     else:
         for finding in receipt.findings:
@@ -210,12 +211,16 @@ def render(config: UiConfig) -> None:
     source = Path(raw_source)
     st.session_state["sumo_source_path"] = str(source)
     st.session_state["active_registry_path"] = str(registry)
+    results = st.container()
     with st.expander("Run the controlled SUMO example", icon=":material/play_circle:"):
         _controlled_run_section(registry)
-    with st.expander("Previously imported SUMO runs", icon=":material/history:"):
-        _imported_records_section(registry)
-    st.subheader("Completed SUMO outputs")
-    if source == fixture:
+    _imported_records_section(registry)
+    with results:
+        _render_results(source, registry, config)
+
+
+def _render_results(source: Path, registry: Path, config: UiConfig) -> None:
+    if source == EXAMPLES / "sumo":
         st.caption(
             "Bundled synthetic example · Eclipse SUMO square, version 1.27.1, seed 42. "
             "The XML retains the original licence notices."
@@ -239,7 +244,8 @@ def render(config: UiConfig) -> None:
             "SYNTHETIC" if result.manifest and result.manifest.source.synthetic else "IMPORTED",
         ]
     )
-    counts = st.columns(4, border=True)
+    with st.container(key="tt_sumo_counts"):
+        counts = st.columns(4, border=True)
     counts[0].metric("Tripinfo records", len(result.trip_observations))
     counts[1].metric("Canonical trips", len(result.canonical.trips))
     completed_metric = (
@@ -259,7 +265,9 @@ def render(config: UiConfig) -> None:
             "Canonical trips include vehicles that departed. Completion counts only "
             "trips with a recorded arrival. Check Validation for exclusions and warnings."
         )
-    summary, checks, provenance = st.tabs(["Network and trips", "Validation", "Source and files"])
+    summary, trips, checks, provenance = st.tabs(
+        ["Network", "Trip records", "Validation", "Source and files"]
+    )
     with checks:
         render_validation_report(result.report)
     with provenance:
@@ -296,39 +304,19 @@ def render(config: UiConfig) -> None:
             column_config=table_column_config(raw_file_rows, hide_machine_ids=False),
         )
     with summary:
-        if not result.report.may_import:
+        if result.report.may_import:
+            st.fragment(render_network)(result.summary_steps, result.fingerprint or "")
+        else:
             st.warning("This folder cannot be imported. Review the Validation tab.")
-        if not result.summary_steps and analysis.metrics is None:
-            st.info("No summary or trip metrics are available.")
-        if result.summary_steps:
-            st.subheader("SUMO network summary")
-            st.caption(
-                "These are source-specific simulation snapshots. Running is occupancy, not an "
-                "interval traffic count."
-            )
-            stride = max(1, (len(result.summary_steps) + 999) // 1000)
-            samples = list(result.summary_steps[::stride])
-            if samples[-1] != result.summary_steps[-1]:
-                samples.append(result.summary_steps[-1])
-            if stride > 1:
-                st.caption(
-                    f"Showing {len(samples):,} of {len(result.summary_steps):,} steps. "
-                    "The source files and metrics retain the full data."
-                )
-            chart_rows = [
-                {
-                    "time_s": step.time_s,
-                    "running": step.running,
-                    "halting": step.halting,
-                    "mean_speed_mps": step.mean_speed_mps,
-                }
-                for step in samples
-            ]
-            st.line_chart(chart_rows, x="time_s", y=["running", "halting"])
-            st.line_chart(chart_rows, x="time_s", y="mean_speed_mps")
+    with trips:
+        if result.report.may_import:
+            st.fragment(render_trips)(result.trip_observations, result.fingerprint or "")
+        else:
+            st.warning("Trip records are unavailable. Review the Validation tab.")
 
         if analysis.metrics is not None:
-            st.subheader("Trip metrics")
+            st.subheader("Whole-run trip metrics")
+            st.caption("Filtering tripinfo records above leaves these metrics unchanged.")
             keys = (
                 "trip.records.count",
                 "trip.completed.count",

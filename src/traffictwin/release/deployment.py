@@ -11,6 +11,7 @@ from tempfile import TemporaryDirectory
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from traffictwin.canonical.tables import CanonicalTables
 from traffictwin.demo.preview import EXAMPLE_TITLES, SIGNALS, is_demo_scenario, trace_samples
 from traffictwin.demo.workspace import workspace_status
 from traffictwin.diagnostics.report import DiagnosticReport
@@ -30,6 +31,7 @@ from traffictwin.reporting.html import report_to_html
 from traffictwin.rules.engine import evaluate_rules
 from traffictwin.synthetic.bundles import DETERMINISTIC_CREATED_AT, write_synthetic_bundle
 from traffictwin.synthetic.scenarios import preset_config
+from traffictwin.ui.state import active_incident_labels, replay_window_counts
 
 Clock = Callable[[], datetime]
 SITE_MARKER = "traffictwin_synthetic_static_site"
@@ -112,7 +114,7 @@ def stage_synthetic_demo_site(
             view["deltas"] = {
                 metric.metric_key: metric.absolute_delta
                 for metric in pair.comparable_metrics
-                if metric.status is ComparisonStatus.AVAILABLE
+                if metric.status in {ComparisonStatus.AVAILABLE, ComparisonStatus.PARTIAL}
             }
             scenarios.append(view)
         reports = _reports(verified, now)
@@ -238,6 +240,7 @@ def _scenario_payload(
         "scenario_id": scenario_id,
         "name": EXAMPLE_TITLES.get(scenario_id, "Baseline"),
         "traces": {key: trace_samples(bundle.canonical, key) for key in SIGNALS},
+        "frames": _vehicle_frames(bundle.canonical),
         "run_id": bundle.manifest.run.run_id,
         "algorithm": bundle.manifest.run.algorithm,
         "random_seed": bundle.manifest.run.random_seed,
@@ -248,6 +251,36 @@ def _scenario_payload(
         "insufficient_rules": diagnostics.insufficient_rule_ids,
     }
     return payload, bundle, metrics
+
+
+def _vehicle_frames(tables: CanonicalTables) -> list[dict[str, object]]:
+    """Use only measured positions and the workbench's inclusive task windows."""
+
+    by_time: dict[float, list[dict[str, object]]] = {}
+    for row in tables.vehicles:
+        if row.x is not None and row.y is not None:
+            by_time.setdefault(row.timestamp_s, []).append(
+                {
+                    "id": row.vehicle_id,
+                    "x": row.x,
+                    "y": row.y,
+                    "speed": row.speed_mps,
+                    "lane": row.lane,
+                }
+            )
+    frames: list[dict[str, object]] = []
+    for time, vehicles in sorted(by_time.items()):
+        counts = replay_window_counts(tables, time) if tables.tasks else None
+        frames.append(
+            {
+                "time": time,
+                "vehicles": vehicles,
+                "incidents": active_incident_labels(tables, time),
+                "arrivals": counts["task_arrivals"] if counts else None,
+                "completions": counts["task_completions"] if counts else None,
+            }
+        )
+    return frames
 
 
 def _site_document(scenarios: list[dict[str, object]]) -> str:

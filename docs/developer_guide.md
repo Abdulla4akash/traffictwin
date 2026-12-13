@@ -261,7 +261,7 @@ kind requires contract, ADR, schema, golden, CLI, UI-service, and compatibility 
 2. Add a label in [ui/labels.py](../src/traffictwin/ui/labels.py).
 3. Register the route in [navigation_v07.py](../src/traffictwin/ui/navigation_v07.py). The [Streamlit entry point](../src/traffictwin/ui/workbench/app.py) lives apart from the internal renderer directory to keep Streamlit’s automatic page discovery off.
 4. Put reusable display pieces under [ui/components/](../src/traffictwin/ui/components/).
-5. Call library services through [ui/services.py](../src/traffictwin/ui/services.py).
+5. Call library services through [ui/services/](../src/traffictwin/ui/services/).
 6. Add tests for service models, chart/table data, state, and page guards.
 
 Do not duplicate metric, validation, comparison, diagnostic, or provenance logic in Streamlit code.

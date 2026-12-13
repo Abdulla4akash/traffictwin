@@ -28,7 +28,7 @@ The [first comparison walkthrough](demo_quickstart.md#read-the-first-result) exp
 
 ## Guided Demo
 
-Open **Guided Demo** and choose **Start Synthetic Demo** for a first visit. The live bus and historical tours need an appropriate source and show what is missing when it is unavailable. Bus locations describe the vehicles in that feed, not general traffic.
+Open **Guided Demo** and choose **Start Synthetic Demo** for a first visit. Pause to inspect the changed settings or use **Next** to advance. On the final step, choose **Open this comparison** or **Replay stressed demand** to continue with the same pair. The live bus and historical tours need an appropriate source and show what is missing when it is unavailable. Bus locations describe the vehicles in that feed, not general traffic.
 
 The manual guided workflow offers two evidence tracks.
 
@@ -120,29 +120,19 @@ the exact-ledger bound are refused visibly. This page launches no simulator. See
 
 ## Scenario Builder
 
-Scenario Builder creates deterministic synthetic scenario configurations and can generate standard
-TrafficTwin run bundles from those configurations.
+Use **Find a tool** to open **Scenario Builder**. Start with **Baseline** to produce a single deterministic run. For a pair of runs and a ledger of the differences, use [What-If Studio](#what-if-studio).
 
-For a controlled observation-robustness fixture, enable **Synthetic measurement imperfections**,
-set a separate measurement seed, and enter at least one bounded error or observation-row dropout
-fraction. Preview shows an impairment-qualified bundle/run ID. Generation embeds the exact field
-and dropout audit in the ordinary synthetic manifest. These controls do not change clean task,
-trip, incident, timestamp, outcome, or routing rows and are not calibrated sensor behavior. See
-[Synthetic measurement noise and dropout](measurement_imperfections.md).
+1. On **Scenario**, give your copy a new ID, such as `commuter-trial`. The default is `my-baseline`.
+2. Open **Traffic & incident**, set **Vehicle count** to `13` and press Enter. The preview updates when you finish editing a field. **Tasks & RSUs** controls the workload and roadside capacity.
+3. Check the bundle ID, run ID and expected files. Open **Configuration YAML** to save the recipe without running the generator.
+4. Review **Output bundle directory**. In the starter workspace, this example writes to `.traffictwin-demo/generated/commuter-trial`. A new ID gives you a separate directory.
+5. Select **Generate And Validate Bundle**. Check the import status on the receipt. Select **Replay generated run** to see the 13 vehicles, or **Inspect generated run** for the run metrics.
 
-Steps:
+To keep both versions of an example, use a new directory. Overwrite is opt-in and checks the existing files before replacing a generated bundle. It protects the original demo examples and published What-If pairs.
 
-1. Choose an existing synthetic preset to duplicate.
-2. Edit documented generator parameters such as vehicle count, trip count, congestion multiplier,
-   RSU count, RSU capacity, task-arrival rate, task mix, random seed, and synthetic policy profile.
-3. Review validation errors from `SyntheticScenarioConfig`.
-4. Review the expected bundle ID, run ID, and file list.
-5. Optionally configure bounded EXP-03 observation noise/dropout and review its fingerprint.
-6. Download the generator configuration YAML or generate a bundle directory.
-6. Validate the generated bundle through the normal import-first workflow.
+For an observation-robustness example, open **Measurement noise**, enable **Synthetic measurement imperfections**, set a separate measurement seed and enter a bounded error or observation-row dropout fraction. The preview identifies the altered run. Its manifest records the affected fields and dropped observations. These settings leave task, trip, incident, timestamp, outcome and routing rows unchanged. See [Synthetic measurement noise and dropout](measurement_imperfections.md).
 
-The builder exposes only the current synthetic generator model. It does not launch Randy, SUMO, or
-any live data source.
+The builder uses TrafficTwin’s synthetic generator. It runs locally without a simulator or live data source.
 
 ## What-If Studio
 
@@ -152,7 +142,7 @@ Build two deterministic local runs and compare their outputs. The studio uses Tr
 2. Review **Incident**, **Infrastructure**, **Task mix** and **Run details**. An incident can alter the number of open lanes. A roadside unit’s processing capacity and the number of tasks that can wait in its queue are different settings.
 3. Select **Preview changed ledger** to see each changed input, its original value and its proposed value. The preview updates on submission. To study a single input, check for other differences before continuing.
 4. Select **Generate comparison**. The studio validates both bundles, checks that their experiment and baseline identifiers agree, then publishes and registers the pair together.
-5. Keep the receipt with the pair ID, run IDs, validation status and fingerprints. Choose **Open Compare (pre-filled)** or inspect either run in **Run Overview**.
+5. Keep the receipt with the pair ID, run IDs, validation status and fingerprints. Choose **Open Compare (pre-filled)**, select **Replay variation** or inspect either run in **Run Overview**.
 
 An identical request reuses the verified pair. An incomplete pair or a conflicting destination produces an error. Choose a new name or inspect the existing files before retrying. The studio stages both outputs before publication and protects unrelated files.
 
@@ -294,9 +284,9 @@ See the [general external-source contract](integration/external_source_contract.
 
 Open **Import SUMO**. The [packaged example](../src/traffictwin/resources/examples/sumo/README.md) contains completed output files from a synthetic SUMO run. You can inspect them without installing SUMO.
 
-1. Review **Completed SUMO outputs**. Of 142 trip records, 127 vehicles departed and 41 reached their destination. TrafficTwin retains records of vehicles that never left as source observations. The summary contains 1,800 time steps.
-2. Inspect the network summary, validation findings, source hashes and trip metrics. The summary’s `running` value measures network occupancy. It cannot stand in for traffic passing a counter during an interval.
-3. Select **Import SUMO Results** to register an accepted run and its metrics. Repeating the same import reuses its registry entry. Check **Previously imported SUMO runs** for stored records.
+1. Under **Network**, pick any of the 1,800 summary steps. Choose **Peak halting** to inspect the earliest maximum at 174.2 s. The running count measures network occupancy. It cannot stand in for traffic passing a counter during an interval.
+2. Open **Trip records**. Of 142 source records, 127 vehicles departed and 41 completed their trips. Filter by **Never departed** to inspect the other 15 source records, or search for a vehicle. The trip metrics still cover the whole run.
+3. Check **Validation** and **Source and files** before selecting **Import SUMO Results**. Repeating the same import reuses its registry entry. The **Imported controlled SUMO execution records** panel lists runs created by the optional local execution workflow.
 
 For your own SUMO 1.27.x output, point the page at a directory with `sumo-source.yaml`, `tripinfo.xml` and `summary.xml`. Review the [output contract and licence fields](integration/sumo_output_adapter.md). Floating car data (FCD) is outside this mapping.
 

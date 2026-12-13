@@ -73,6 +73,10 @@ def main() -> None:
                 "NATIONAL_HIGHWAYS_API_KEY",
             }:
                 del os.environ[name]
+        version = subprocess.check_output(  # noqa: S603 - installed module entry point
+            [sys.executable, "-m", "traffictwin", "--version"], text=True
+        )
+        assert version.strip() == f"TrafficTwin {traffictwin.__version__}"
         for command in (
             ["start", "--prepare-only"],
             ["synthetic", "verify", ".traffictwin-demo"],
@@ -106,8 +110,15 @@ def main() -> None:
                 assert any("synthetic_congestion_pulse" in block.value for block in ui.text)
             if page == "sumo":
                 assert any(item.label == "Import SUMO Results" for item in ui.button)
+                ui._page_hash = calc_hash("sumo")
+                ui.button(key="sumo_peak").click().run(timeout=60)
+                assert not ui.exception and ui.slider[0].value == 1743
+                assert any(item.label == "Halting" and item.value == "76" for item in ui.metric)
             if page == "compare":
-                assert any(item.label == "Download HTML report" for item in ui.download_button)
+                # Streamlit 1.58 exposes downloads only through AppTest.get.
+                assert any(
+                    item.label == "Download HTML report" for item in ui.get("download_button")
+                )
         # A fresh browser can begin on a deep link, before the root renders.
         # The explicit route overlaps the internal renderer filename.
         energy = AppTest.from_file(plan.command[4], default_timeout=60)

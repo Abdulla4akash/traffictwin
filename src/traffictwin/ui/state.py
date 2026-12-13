@@ -215,6 +215,22 @@ def canonical_timestamps(tables: CanonicalTables) -> list[float]:
     return sorted(values)
 
 
+def active_incident_labels(
+    tables: CanonicalTables, timestamp_s: float, incident_type: str | None = None
+) -> list[str]:
+    """Return matched incident metadata without guessing spatial coordinates."""
+
+    return [
+        f"{incident.incident_type} ({incident.location or 'location unavailable'})"
+        for incident in tables.incidents
+        if incident.timestamp_s <= timestamp_s
+        and (incident_type is None or incident.incident_type == incident_type)
+        and (
+            incident.duration_s is None or timestamp_s <= incident.timestamp_s + incident.duration_s
+        )
+    ]
+
+
 def replay_window_counts(
     tables: CanonicalTables,
     current_timestamp_s: float,

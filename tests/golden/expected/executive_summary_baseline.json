@@ -10,7 +10,7 @@
   "source_report_id": "report-run-run-baseline-001",
   "source_report_reference": "baseline.json",
   "source_reference": "tests/fixtures/bundles/baseline_valid",
-  "source_payload_fingerprint": "677c91754f57f47900386ee18871ea35c2242d7e361f3a658488ce17a2c4ab59",
+  "source_payload_fingerprint": "a1b1c1bafaea25f6f4b4520cf6daaf3e77e14b330d081e39e5debccca3f3bdab",
   "source_scientific_fingerprint": "78521074fcfa2e2fba94e2ba174f5a9ecab73afdcac0f3d2ba29b6185242955e",
   "availability": {
     "total_claims": 33,
@@ -109,7 +109,7 @@
   "limitations": [
     "Synthetic records are deterministic software fixtures, not real-world validation.",
     "Diagnostic outputs are candidate hypotheses and do not establish root causes.",
-    "No Randy/VEC, SUMO, live Manchester, near-live, or true-live integration is active."
+    "Making this report uses saved evidence without running a simulator or refreshing a feed."
   ],
   "provenance_links": [
     {
@@ -118,7 +118,7 @@
       "href": "baseline.json",
       "target_kind": "research_report",
       "target_id": "report-run-run-baseline-001",
-      "fingerprint": "677c91754f57f47900386ee18871ea35c2242d7e361f3a658488ce17a2c4ab59"
+      "fingerprint": "a1b1c1bafaea25f6f4b4520cf6daaf3e77e14b330d081e39e5debccca3f3bdab"
     },
     {
       "reference_id": "P1",

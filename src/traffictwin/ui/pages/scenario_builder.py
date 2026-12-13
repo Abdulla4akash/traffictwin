@@ -2,17 +2,19 @@
 
 from __future__ import annotations
 
+from hashlib import sha256
 from pathlib import Path
 
 import streamlit as st
 
+from traffictwin.demo.preview import EXAMPLE_TITLES
 from traffictwin.domain.enums import TaskClass
 from traffictwin.domain.measurement import MeasurementTableKind
 from traffictwin.synthetic.config import SyntheticPolicyProfile
 from traffictwin.ui.components.badges import badge_markdown, badge_row
 from traffictwin.ui.components.cards import section_header
 from traffictwin.ui.labels import UiPage
-from traffictwin.ui.navigation import render_page_header
+from traffictwin.ui.navigation import open_run, render_page_header
 from traffictwin.ui.services import (
     ServiceError,
     build_synthetic_config_from_form,
@@ -31,33 +33,39 @@ def render(config: UiConfig) -> None:
     """Render the standalone Scenario Builder."""
 
     render_page_header(st.session_state.get("_active_ui_page", UiPage.SCENARIO))
-    st.info(
-        "Scenario Builder writes deterministic synthetic TrafficTwin bundles. "
-        "It does not launch Randy, SUMO, VEC, or live data sources."
-    )
-    badge_row(["SYNTHETIC", "IMPORT-FIRST", "DETERMINISTIC", "BOUNDED EXP-03"])
+    badge_row(["SYNTHETIC", "LOCAL"])
     st.markdown(
-        f"{badge_markdown('synthetic')} **1 Choose preset** → **2 Configure** → "
-        "**3 Review preview** → **4 Generate bundle**"
+        "**1 Choose preset** → **2 Configure** → **3 Review preview** → **4 Generate bundle**"
     )
     st.caption(
-        "Stages 1–2 are authored configuration. Stages 3–4 are generated synthetic evidence. "
-        "Nothing here launches a simulator or a live source."
+        "Edit the authored configuration, review the expected files and create a local run. "
+        "No simulator or live source is involved."
     )
 
-    section_header("Stage 1 · choose preset", "Authored configuration starting point.")
+    section_header("Stage 1 · choose preset")
     presets = synthetic_preset_names_for_ui()
-    preset_name = st.selectbox("Duplicate preset", presets, index=0)
+    preset_name = st.selectbox(
+        "Duplicate preset",
+        presets,
+        index=0,
+        format_func=lambda name: EXAMPLE_TITLES.get(name, name.replace("_", " ").capitalize()),
+        label_visibility="collapsed",
+    )
     preset = preset_config_for_ui(preset_name)
 
-    section_header(
-        "Stage 2 · configure",
-        "Authored configuration in coherent sections; disabled controls stay unsupported.",
+    section_header("Stage 2 · configure")
+    # Edits rerun the preview directly. A separate generate action must never
+    # write an earlier form submission while the user is looking at new inputs.
+    basic, traffic, workload, measurements, files = st.tabs(
+        ["Scenario", "Traffic & incident", "Tasks & RSUs", "Measurement noise", "Output files"]
     )
-    with st.form("synthetic_scenario_builder"):
-        section_header("General")
+    with basic:
         cols = st.columns(3)
-        scenario_id = cols[0].text_input("Scenario ID", value=preset.scenario_id)
+        scenario_id = cols[0].text_input(
+            "Scenario ID",
+            value=f"my-{preset.scenario_id}",
+            help="Use a new ID to keep your run separate from the original example.",
+        )
         name = cols[1].text_input("Scenario name", value=preset.name)
         random_seed = cols[2].number_input(
             "Random seed",
@@ -70,7 +78,7 @@ def render(config: UiConfig) -> None:
         experiment_id = st.text_input("Experiment ID", value=preset.experiment_id)
         baseline_seed_id = st.text_input("Baseline seed ID", value=preset.baseline_seed_id or "")
 
-        section_header("Traffic")
+    with traffic:
         cols = st.columns(4)
         duration_s = cols[0].number_input("Duration (s)", min_value=1.0, value=preset.duration_s)
         sampling_interval_s = cols[1].number_input(
@@ -129,14 +137,15 @@ def render(config: UiConfig) -> None:
         )
         cols = st.columns(3)
         incident_duration_s = cols[0].number_input(
-            "Duration (s)",
+            "Incident duration (s)",
             min_value=1.0,
             value=default_incident.duration_s if default_incident else 60.0,
         )
         incident_lanes_closed = cols[1].number_input(
             "Lanes closed",
             min_value=0,
-            value=default_incident.lanes_closed or 0 if default_incident else 0,
+            value=default_incident.lanes_closed if default_incident else None,
+            placeholder="Unspecified",
             step=1,
         )
         incident_demand_multiplier = cols[2].number_input(
@@ -151,6 +160,7 @@ def render(config: UiConfig) -> None:
             help="Optional comma-separated synthetic vehicle references.",
         )
 
+    with workload:
         section_header("Vehicle tier mix")
         cols = st.columns(3)
         vehicle_low_share = cols[0].number_input(
@@ -214,6 +224,7 @@ def render(config: UiConfig) -> None:
             value=preset.baseline_network_delay_ms,
         )
 
+    with measurements:
         section_header("Measurement noise and dropout (EXP-03)")
         st.caption(
             "Optional deterministic bounded-uniform measurement imperfections. These are "
@@ -300,6 +311,7 @@ def render(config: UiConfig) -> None:
             step=0.05,
         )
 
+    with files:
         section_header("Policy and evidence files")
         policy_behavior = st.selectbox(
             "Synthetic policy profile",
@@ -327,7 +339,7 @@ def render(config: UiConfig) -> None:
         include_trips = cols[3].checkbox("Trips", value=preset.include_trips)
         include_incidents = cols[4].checkbox("Incidents", value=preset.include_incidents)
 
-        submitted = st.form_submit_button("Validate Preview")
+    submitted = st.button("Validate Preview", icon=":material/check:")
 
     form_data = {
         "scenario_id": scenario_id,
@@ -381,23 +393,30 @@ def render(config: UiConfig) -> None:
     }
     scenario = build_synthetic_config_from_form(form_data)
     if isinstance(scenario, ServiceError):
-        if submitted:
-            st.error(scenario.message)
-            st.code(scenario.detail or "")
+        st.error(scenario.message)
+        if scenario.detail:
+            st.code(scenario.detail)
         return
+    if submitted:
+        st.success("The configuration is valid. Review the file list before generation.")
 
     preview = preview_synthetic_scenario(scenario)
     section_header(
         "Stage 3 · review preview",
         "Expected bundle shape before generation — not yet generated evidence.",
     )
-    st.markdown(f"{badge_markdown('synthetic')} Expected shape · not yet generated")
-    cols = st.columns(3)
+    with st.container(key="tt_preview_ids"):
+        cols = st.columns(3)
     cols[0].metric("Bundle ID", preview.expected_bundle_id)
     cols[1].metric("Run ID", preview.expected_run_id)
     cols[2].metric("Files", len(preview.expected_files))
-    st.dataframe(preview.summary_rows, hide_index=True, width="stretch")
-    st.write("Expected files:", ", ".join(preview.expected_files))
+    st.caption("Expected files · " + ", ".join(preview.expected_files))
+    with st.expander("All preview settings"):
+        st.dataframe(
+            [{"Setting": row["field"], "Value": str(row["value"])} for row in preview.summary_rows],
+            hide_index=True,
+            width="stretch",
+        )
 
     yaml_text = scenario_config_to_yaml(scenario)
     with st.expander("Configuration YAML"):
@@ -429,22 +448,34 @@ def render(config: UiConfig) -> None:
         "Stage 4 · generate bundle",
         "Deterministic synthetic generation validated through the ordinary import path.",
     )
-    default_output = (
-        config.workspace_path / "bundles" / scenario.scenario_id
-        if config.workspace_path is not None
-        else Path("generated") / scenario.scenario_id
-    )
-    output_dir = Path(st.text_input("Output bundle directory", value=str(default_output)))
-    overwrite = st.checkbox(
-        "Overwrite existing bundle directory",
-        value=False,
-        help="Only enable for an intentional regeneration of this synthetic output directory.",
-    )
-    if st.button("Generate And Validate Bundle"):
+    root = config.workspace_path or Path.cwd()
+    default_output = root / "generated" / scenario.scenario_id.replace(":", "_")
+    raw = st.text_input("Output bundle directory", value=str(default_output)).strip()
+    if not raw:
+        st.info("Choose a directory for the generated run.")
+        return
+    output_dir = Path(raw).expanduser()
+    overwrite = False
+    if output_dir.exists():
+        st.info("This directory exists. Use a new name to keep both versions.")
+        overwrite = st.checkbox(
+            "Overwrite existing bundle directory",
+            value=False,
+            key="tt_regenerate_" + sha256(str(output_dir).encode()).hexdigest()[:16],
+            help="Only an empty folder or a standalone generated bundle can be replaced.",
+        )
+    if st.button(
+        "Generate And Validate Bundle",
+        type="primary",
+        disabled=output_dir.exists() and not overwrite,
+    ):
         generated = generate_synthetic_bundle_for_ui(scenario, output_dir, overwrite=overwrite)
         if isinstance(generated, ServiceError):
             st.error(generated.message)
             st.code(generated.detail or "")
+        elif not generated.analysis.analysis_ready:
+            st.error("This bundle did not pass validation. Review the findings before using it.")
+            st.json(generated.analysis.validation.report.model_dump(mode="json"))
         else:
             status = generated.analysis.validation.report.status.value
             st.success(f"Generated {generated.bundle_path} ({status})")
@@ -470,3 +501,16 @@ def render(config: UiConfig) -> None:
                     "above; it is import-validated, not simulated."
                 )
             st.session_state["selected_bundle_path"] = str(generated.bundle_path)
+            with st.container(horizontal=True):
+                st.button(
+                    "Inspect generated run",
+                    icon=":material/data_usage:",
+                    on_click=open_run,
+                    args=(generated.bundle_path, UiPage.RUN_OVERVIEW),
+                )
+                st.button(
+                    "Replay generated run",
+                    icon=":material/play_circle:",
+                    on_click=open_run,
+                    args=(generated.bundle_path, UiPage.OPERATIONS),
+                )

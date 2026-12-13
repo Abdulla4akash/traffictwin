@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from pathlib import Path
 from typing import Literal
 
 import streamlit as st
@@ -101,6 +102,25 @@ def activate_page(page: UiPage) -> None:
         st.session_state[V07_PENDING_PAGE_KEY] = page.value
         return
     st.session_state["active_page"] = page.value
+
+
+def open_run_pair(baseline: Path, variation: Path, destination: UiPage) -> None:
+    """Change the working selection only after an explicit choice to open this pair."""
+
+    st.session_state["selected_baseline_run"] = str(baseline)
+    st.session_state["selected_variation_run"] = str(variation)
+    open_run(variation, destination)
+
+
+def open_run(bundle: Path, destination: UiPage) -> None:
+    """Open a specific bundle without changing an unrelated working comparison."""
+
+    st.session_state["selected_bundle_path"] = str(bundle)
+    if destination is UiPage.OPERATIONS:
+        # An explicit handoff takes precedence over the last dataset used in Replay.
+        st.session_state["replay_selected_bundle_path"] = str(bundle)
+        st.session_state["replay_bundle_path"] = str(bundle)
+    activate_page(destination)
 
 
 def switch_to_script(script: str) -> None:
