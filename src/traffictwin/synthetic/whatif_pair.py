@@ -34,14 +34,18 @@ import hashlib
 import json
 import re
 import shutil
+import sqlite3
 import tempfile
+from contextlib import closing, suppress
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Literal
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from traffictwin.domain.enums import TaskClass
+from traffictwin.domain.enums import ExecutionMode, TaskClass
+from traffictwin.ingestion.bundle import BundleValidationResult
 from traffictwin.ingestion.bundle import (
     import_validated_bundle as import_validated_bundle,
 )
@@ -180,6 +184,8 @@ class WhatIfPairReceipt(BaseModel):
     variation_scenario_id: str
     baseline_bundle_id: str | None = None
     variation_bundle_id: str | None = None
+    baseline_bundle_fingerprint: str | None = None
+    variation_bundle_fingerprint: str | None = None
     baseline_run_id: str | None = None
     variation_run_id: str | None = None
     baseline_bundle_path: str | None = None
@@ -575,6 +581,181 @@ def _receipt_relative_paths(
 # ---------------------------------------------------------------------------
 
 
+@dataclass(frozen=True)
+class SavedWhatIfPair:
+    """A local receipt and its two validated bundles in their published locations."""
+
+    receipt: WhatIfPairReceipt
+    baseline: BundleValidationResult
+    variation: BundleValidationResult
+
+
+def load_saved_whatif_pair(pair_root: Path) -> SavedWhatIfPair:
+    """Open a local pair without registering anything or following paths from JSON."""
+
+    error = WhatIfPairError(
+        "corrupt_existing_pair",
+        "Saved comparison is incomplete or differs from its receipt. Keep it for inspection "
+        "and choose a new name.",
+    )
+    receipt_path = pair_root / "whatif_receipt.json"
+    try:
+        if pair_root.is_symlink() or receipt_path.is_symlink() or not receipt_path.is_file():
+            raise error
+        raw = json.loads(receipt_path.read_text(encoding="utf-8"))
+        if not isinstance(raw, dict):
+            raise error
+        digest = raw.get("request_fingerprint")
+        if (
+            not isinstance(digest, str)
+            or not re.fullmatch("[a-f0-9]{64}", digest)
+            or raw.get("pair_fingerprint") != digest
+            or raw.get("pair_id") != pair_root.name
+            or not re.fullmatch(r"whatif-[a-z0-9-]+-" + digest[:8], pair_root.name)
+            or raw.get("synthetic_label") != "SYNTHETIC"
+            or raw.get("validation_standing") != "accepted"
+        ):
+            raise error
+        results: list[BundleValidationResult] = []
+        for role in ("baseline", "variation"):
+            folder = pair_root / role
+            if (
+                folder.is_symlink()
+                or not folder.is_dir()
+                or any(p.is_symlink() or not p.is_file() for p in folder.iterdir())
+                or raw.get(f"{role}_bundle_path") != f"{pair_root.name}/{role}"
+            ):
+                raise error
+            result = validate_bundle(folder)
+            manifest = result.manifest
+            expected = raw.get(f"{role}_bundle_fingerprint")
+            if (
+                not result.report.may_import
+                or not result.fingerprint
+                or manifest is None
+                or manifest.bundle.source != "synthetic_fixture"
+                or manifest.environment.name != "synthetic"
+                or manifest.run.execution_mode is not ExecutionMode.SYNTHETIC
+                or manifest.run.experiment_id != raw.get("experiment_id")
+                or manifest.run.run_id != raw.get(f"{role}_run_id")
+                or manifest.bundle.bundle_id != raw.get(f"{role}_bundle_id")
+                or raw.get(f"{role}_scenario_id") != f"{pair_root.name}-{role}"
+                or manifest.run.seed_id != f"seed-{pair_root.name}-{role}"
+                or (expected is not None and result.fingerprint != expected)
+            ):
+                raise error
+            results.append(result)
+        baseline, variation = results
+        fields = {k: v for k, v in raw.items() if k in WhatIfPairReceipt.model_fields}
+        fields.update(
+            status="already_exists",
+            baseline_bundle_path=str(baseline.source),
+            variation_bundle_path=str(variation.source),
+            baseline_bundle_fingerprint=baseline.fingerprint,
+            variation_bundle_fingerprint=variation.fingerprint,
+            receipt_path=receipt_path.relative_to(pair_root.parent).as_posix(),
+            message="Saved comparison validated.",
+        )
+        return SavedWhatIfPair(WhatIfPairReceipt.model_validate(fields), baseline, variation)
+    except (OSError, ValueError, RecursionError) as exc:
+        raise error from exc
+
+
+def _repair_old_staging_paths(pair: SavedWhatIfPair, registry_path: Path) -> None:
+    """On explicit retry, repair only matching rows from the original staging bug."""
+
+    root = pair.baseline.source.parent
+    with closing(sqlite3.connect(registry_path)) as db, db:
+        for result in (pair.baseline, pair.variation):
+            if result.manifest is None:
+                continue
+            run_id = result.manifest.run.run_id
+            bundle_id = result.manifest.bundle.bundle_id
+            row = db.execute(
+                "SELECT b.source_reference, r.payload FROM bundle_imports b "
+                "JOIN runs r ON b.run_id = r.run_id "
+                "WHERE b.bundle_id = ? AND b.run_id = ? AND b.fingerprint = ?",
+                (bundle_id, run_id, result.fingerprint),
+            ).fetchone()
+            if row is None:
+                raise WhatIfPairError("registration_failed", "Saved run record is missing.")
+            old = Path(row[0])
+            if (
+                old.name != result.source.name
+                or old.parent.parent != root.parent
+                or not re.fullmatch(
+                    rf"\.{re.escape(root.name)}-staging-[a-z0-9_]{{8}}", old.parent.name
+                )
+                or old.parent.exists()
+                or old.parent.is_symlink()
+            ):
+                continue
+            payload = json.loads(row[1])
+            if payload.get("run_id") != run_id or payload.get("source_bundle") != row[0]:
+                continue
+            payload["source_bundle"] = str(result.source)
+            changed = db.execute(
+                "UPDATE runs SET payload = ? WHERE run_id = ? AND payload = ?",
+                (json.dumps(payload, ensure_ascii=False, separators=(",", ":")), run_id, row[1]),
+            )
+            bound = db.execute(
+                "UPDATE bundle_imports SET source_reference = ? "
+                "WHERE bundle_id = ? AND source_reference = ? AND fingerprint = ?",
+                (str(result.source), bundle_id, row[0], result.fingerprint),
+            )
+            if changed.rowcount != 1 or bound.rowcount != 1:
+                raise WhatIfPairError("registration_failed", "Saved run changed during repair.")
+
+
+def _reconcile_saved_pair(pair: SavedWhatIfPair, registry_path: Path) -> WhatIfPairReceipt:
+    """Re-register missing records and keep prior records intact on any failure."""
+
+    receipt = pair.receipt
+    created = [False, False]
+    try:
+        reg = Registry(registry_path)
+        reg.initialize()
+        records = {r.bundle_id: r for r in reg.list_bundle_import_records()}
+        for index, result in enumerate((pair.baseline, pair.variation)):
+            if result.manifest is None:
+                raise WhatIfPairError("corrupt_existing_pair", "A saved manifest is missing.")
+            manifest = result.manifest
+            record = records.get(manifest.bundle.bundle_id)
+            if record is not None:
+                if record.fingerprint != result.fingerprint or record.run_id != manifest.run.run_id:
+                    raise WhatIfPairError(
+                        "registry_collision", "A different run already uses a saved bundle ID."
+                    )
+                continue
+            registration = import_validated_bundle(result, registry_path)
+            created[index] = registration.created
+            if not (registration.created or registration.idempotent):
+                raise WhatIfPairError("registration_failed", registration.message)
+        _repair_old_staging_paths(pair, registry_path)
+    except Exception as exc:
+        _rollback_on_failure(
+            pair_root=pair.baseline.source.parent,
+            baseline_final=None,
+            variation_final=None,
+            registry_path=registry_path,
+            baseline_created=created[0],
+            variation_created=created[1],
+            baseline_bundle_id=receipt.baseline_bundle_id,
+            variation_bundle_id=receipt.variation_bundle_id,
+            baseline_run_id=receipt.baseline_run_id,
+            variation_run_id=receipt.variation_run_id,
+        )
+        if isinstance(exc, WhatIfPairError):
+            raise
+        raise WhatIfPairError("registration_failed", f"Re-registration failed: {exc}") from exc
+    message = (
+        "Saved pair verified and registered."
+        if any(created)
+        else "Pair exists with same fingerprint; verified."
+    )
+    return receipt.model_copy(update={"message": message})
+
+
 def generate_whatif_pair(
     request: WhatIfPairRequest,
     *,
@@ -633,187 +814,25 @@ def generate_whatif_pair(
     # -------------------------------------------------
     # 2. idempotency / collision checks before work
     # -------------------------------------------------
+    if pair_root.is_symlink() or receipt_path.is_symlink():
+        raise WhatIfPairError("unsafe_path", "A saved comparison cannot be a symbolic link.")
     if pair_root.exists():
         if not pair_root.is_dir():
             raise WhatIfPairError(
                 "destination_exists", f"pair destination is not a directory: {pair_root}"
             )
-        # existing receipt?
         if receipt_path.is_file():
-            try:
-                existing = json.loads(receipt_path.read_text(encoding="utf-8"))
-                existing_fp = existing.get("pair_fingerprint") or existing.get(
-                    "request_fingerprint"
-                )
-                if existing_fp == pair_fp:
-                    # verify both bundles still exist and validate
-                    if baseline_final.is_dir() and variation_final.is_dir():
-                        try:
-                            b_val = validate_bundle(baseline_final)
-                            v_val = validate_bundle(variation_final)
-                            if b_val.report.may_import and v_val.report.may_import:
-                                reg = Registry(registry_path)
-                                reg.initialize()
-                                records = {r.bundle_id: r for r in reg.list_bundle_import_records()}
-                                b_bid = b_val.manifest.bundle.bundle_id if b_val.manifest else None
-                                v_bid = v_val.manifest.bundle.bundle_id if v_val.manifest else None
-                                b_in = (
-                                    b_bid in records
-                                    and records[b_bid].fingerprint == b_val.fingerprint
-                                )
-                                v_in = (
-                                    v_bid in records
-                                    and records[v_bid].fingerprint == v_val.fingerprint
-                                )
-                                if b_in and v_in:
-                                    return WhatIfPairReceipt(
-                                        status="already_exists",
-                                        pair_id=pair_id,
-                                        request_fingerprint=req_fp,
-                                        pair_fingerprint=pair_fp,
-                                        experiment_id=request.experiment_id,
-                                        baseline_scenario_id=baseline_cfg.scenario_id,
-                                        variation_scenario_id=variation_cfg.scenario_id,
-                                        baseline_bundle_id=b_bid,
-                                        variation_bundle_id=v_bid,
-                                        baseline_run_id=b_val.manifest.run.run_id
-                                        if b_val.manifest
-                                        else None,
-                                        variation_run_id=v_val.manifest.run.run_id
-                                        if v_val.manifest
-                                        else None,
-                                        baseline_bundle_path=str(baseline_final),
-                                        variation_bundle_path=str(variation_final),
-                                        changed_parameters=ledger,
-                                        validation_standing="accepted",
-                                        synthetic_label="SYNTHETIC",
-                                        evidence_labels=EVIDENCE_LABELS,
-                                        warnings=[],
-                                        message="Pair exists with same fingerprint; verified.",
-                                        receipt_path=str(
-                                            receipt_path.relative_to(pair_root.parent)
-                                            if _is_safe_containment(receipt_path, pair_root.parent)
-                                            else receipt_path.name
-                                        ),
-                                    )
-                                # valid artifacts but missing registration -> re-register (F-5)
-                                # transaction with ownership tracking (fix partial rollback)
-                                if b_val.manifest and v_val.manifest:
-                                    b_reconcile_created = False
-                                    try:
-                                        if not b_in:
-                                            b_res = import_validated_bundle(b_val, registry_path)
-                                            b_reconcile_created = b_res.created
-                                        if not v_in:
-                                            import_validated_bundle(v_val, registry_path)
-                                        return WhatIfPairReceipt(
-                                            status="already_exists",
-                                            pair_id=pair_id,
-                                            request_fingerprint=req_fp,
-                                            pair_fingerprint=pair_fp,
-                                            experiment_id=request.experiment_id,
-                                            baseline_scenario_id=baseline_cfg.scenario_id,
-                                            variation_scenario_id=variation_cfg.scenario_id,
-                                            baseline_bundle_id=b_bid,
-                                            variation_bundle_id=v_bid,
-                                            baseline_run_id=b_val.manifest.run.run_id
-                                            if b_val.manifest
-                                            else None,
-                                            variation_run_id=v_val.manifest.run.run_id
-                                            if v_val.manifest
-                                            else None,
-                                            baseline_bundle_path=str(baseline_final),
-                                            variation_bundle_path=str(variation_final),
-                                            changed_parameters=ledger,
-                                            validation_standing="accepted",
-                                            synthetic_label="SYNTHETIC",
-                                            evidence_labels=EVIDENCE_LABELS,
-                                            warnings=[],
-                                            message=(
-                                                "Pair re-registered into fresh registry; verified."
-                                            ),
-                                            receipt_path=str(
-                                                receipt_path.relative_to(pair_root.parent)
-                                                if _is_safe_containment(
-                                                    receipt_path, pair_root.parent
-                                                )
-                                                else receipt_path.name
-                                            ),
-                                        )
-                                    except WhatIfPairError:
-                                        # rollback baseline if we created it in this attempt
-                                        if b_reconcile_created and b_bid:
-                                            try:
-                                                import sqlite3
-
-                                                if registry_path.exists():
-                                                    conn = sqlite3.connect(str(registry_path))
-                                                    try:
-                                                        conn.execute(
-                                                            "DELETE FROM bundle_imports "
-                                                            "WHERE bundle_id = ?",
-                                                            (b_bid,),
-                                                        )
-                                                        b_run = b_val.manifest.run.run_id
-                                                        conn.execute(
-                                                            "DELETE FROM runs WHERE run_id = ?",
-                                                            (b_run,),
-                                                        )
-                                                        conn.commit()
-                                                    finally:
-                                                        conn.close()
-                                            except Exception:  # noqa: S110
-                                                pass
-                                        raise
-                                    except Exception as exc:
-                                        if b_reconcile_created and b_bid:
-                                            try:
-                                                import sqlite3
-
-                                                if registry_path.exists():
-                                                    conn = sqlite3.connect(str(registry_path))
-                                                    try:
-                                                        conn.execute(
-                                                            "DELETE FROM bundle_imports "
-                                                            "WHERE bundle_id = ?",
-                                                            (b_bid,),
-                                                        )
-                                                        b_run = b_val.manifest.run.run_id
-                                                        conn.execute(
-                                                            "DELETE FROM runs WHERE run_id = ?",
-                                                            (b_run,),
-                                                        )
-                                                        conn.commit()
-                                                    finally:
-                                                        conn.close()
-                                            except Exception:  # noqa: S110
-                                                pass
-                                        raise WhatIfPairError(
-                                            "registration_failed",
-                                            f"Re-registration failed: {exc}",
-                                        ) from exc
-                        except WhatIfPairError:
-                            raise
-                        except Exception:  # noqa: S110
-                            pass  # not idempotent, fall through
-                    # fingerprint matches but artifacts corrupt -> do not treat as success
-                    raise WhatIfPairError(
-                        "corrupt_existing_pair",
-                        "Pair exists but is incomplete or corrupt; remove it before retry.",
-                        detail=str(receipt_path),
-                    )
-                else:
-                    raise WhatIfPairError(
-                        "pair_id_collision",
-                        "Pair exists with different content; change pair name or variation.",
-                        detail=f"existing fingerprint {existing_fp!r} != requested {pair_fp!r}",
-                    )
-            except WhatIfPairError:
-                raise
-            except Exception as exc:
+            saved = load_saved_whatif_pair(pair_root)
+            if (
+                saved.receipt.request_fingerprint != req_fp
+                or saved.receipt.experiment_id != request.experiment_id
+                or saved.receipt.changed_parameters != ledger
+            ):
                 raise WhatIfPairError(
-                    "corrupt_existing_pair", f"Existing pair is corrupt: {exc}"
-                ) from exc
+                    "pair_id_collision",
+                    "The existing pair has different inputs. Choose another name.",
+                )
+            return _reconcile_saved_pair(saved, registry_path)
         # no receipt but directory non-empty -> unrelated or partial
         if any(pair_root.iterdir()):
             raise WhatIfPairError(
@@ -830,8 +849,9 @@ def generate_whatif_pair(
     staging_root: Path | None = None
     baseline_staging: Path | None = None
     variation_staging: Path | None = None
-    published_baseline = False
-    published_variation = False
+    published = False
+    receipt_created = False
+    b_bundle_id = v_bundle_id = b_run_id = v_run_id = None
     baseline_created = False
     variation_created = False
     baseline_import_result = None
@@ -901,42 +921,23 @@ def generate_whatif_pair(
         ):
             raise WhatIfPairError("invalid_provenance", "Both bundles must be synthetic")
 
-        # compare deterministic: ensure both use same metric version etc. (no further check)
-
-        # -------------------------------------------------
-        # 4. publish both only when all checks pass
-        # -------------------------------------------------
-        # atomic publish of each bundle directory (staging -> final) via replace
-        pair_root.mkdir(parents=True, exist_ok=True)
-
-        # publish baseline
-        if baseline_final.exists():
-            raise WhatIfPairError(
-                "destination_exists", f"Baseline destination already exists: {baseline_final}"
-            )
+        # 4. Both bundles move together. A competing publication or a late file
+        # must never become part of this operation's rollback.
+        if (
+            pair_root.is_symlink()
+            or pair_root.exists()
+            and (not pair_root.is_dir() or any(pair_root.iterdir()))
+        ):
+            raise WhatIfPairError("destination_exists", "The pair destination is now occupied.")
         try:
-            baseline_staging.replace(baseline_final)
-            published_baseline = True
-        except Exception as exc:
-            raise WhatIfPairError(
-                "publish_failed", f"Could not publish baseline bundle: {exc}"
-            ) from exc
+            if pair_root.exists():
+                pair_root.rmdir()  # os.replace requires an absent target on Windows.
+            staging_root.replace(pair_root)
+            staging_root = None
+            published = True
+        except OSError as exc:
+            raise WhatIfPairError("publish_failed", f"Could not publish both runs: {exc}") from exc
 
-        # publish variation
-        if variation_final.exists():
-            # rollback baseline publish
-            raise WhatIfPairError(
-                "destination_exists", f"Variation destination already exists: {variation_final}"
-            )
-        try:
-            variation_staging.replace(variation_final)
-            published_variation = True
-        except Exception as exc:
-            raise WhatIfPairError(
-                "publish_failed", f"Could not publish variation bundle: {exc}"
-            ) from exc
-
-        # -------------------------------------------------
         # 5. register both using existing registry services
         # -------------------------------------------------
         registry_path.parent.mkdir(parents=True, exist_ok=True)
@@ -972,6 +973,11 @@ def generate_whatif_pair(
                     )
             except RegistryNotFoundError:
                 pass
+
+        # The registry stores this path both on the run and on the import.
+        # The bytes were validated in staging and moved by same-filesystem rename.
+        baseline_validation = replace(baseline_validation, source=baseline_final)
+        variation_validation = replace(variation_validation, source=variation_final)
 
         # import baseline
         try:
@@ -1028,6 +1034,8 @@ def generate_whatif_pair(
             "variation_scenario_id": variation_cfg.scenario_id,
             "baseline_bundle_id": b_bundle_id,
             "variation_bundle_id": v_bundle_id,
+            "baseline_bundle_fingerprint": baseline_validation.fingerprint,
+            "variation_bundle_fingerprint": variation_validation.fingerprint,
             "baseline_run_id": b_run_id,
             "variation_run_id": v_run_id,
             "baseline_bundle_path": rel_baseline,
@@ -1040,9 +1048,9 @@ def generate_whatif_pair(
             "pair_name": sanitise_pair_name(request.pair_name),
             "baseline_preset": request.baseline_preset,
         }
-        receipt_path.write_text(
-            json.dumps(receipt_payload, indent=2, sort_keys=True) + "\n", encoding="utf-8"
-        )
+        with receipt_path.open("x", encoding="utf-8") as stream:
+            receipt_created = True
+            stream.write(json.dumps(receipt_payload, indent=2, sort_keys=True) + "\n")
 
         return WhatIfPairReceipt(
             status="ok",
@@ -1054,6 +1062,8 @@ def generate_whatif_pair(
             variation_scenario_id=variation_cfg.scenario_id,
             baseline_bundle_id=b_bundle_id,
             variation_bundle_id=v_bundle_id,
+            baseline_bundle_fingerprint=baseline_validation.fingerprint,
+            variation_bundle_fingerprint=variation_validation.fingerprint,
             baseline_run_id=b_run_id,
             variation_run_id=v_run_id,
             baseline_bundle_path=str(baseline_final),
@@ -1071,52 +1081,24 @@ def generate_whatif_pair(
             ),
         )
 
-    except WhatIfPairError:
-        # rollback published bundles and registry if needed, then re-raise
-        # F-4: only rollback rows we created (not idempotent)
+    except (Exception, KeyboardInterrupt) as exc:
+        if receipt_created:
+            with suppress(OSError):
+                receipt_path.unlink()
         _rollback_on_failure(
             pair_root=pair_root,
-            baseline_final=baseline_final if published_baseline else None,
-            variation_final=variation_final if published_variation else None,
+            baseline_final=baseline_final if published else None,
+            variation_final=variation_final if published else None,
             registry_path=registry_path,
             baseline_created=baseline_created,
             variation_created=variation_created,
-            baseline_bundle_id=b_bundle_id if "b_bundle_id" in locals() else None,
-            variation_bundle_id=v_bundle_id if "v_bundle_id" in locals() else None,
-            baseline_run_id=b_run_id if "b_run_id" in locals() else None,
-            variation_run_id=v_run_id if "v_run_id" in locals() else None,
+            baseline_bundle_id=b_bundle_id,
+            variation_bundle_id=v_bundle_id,
+            baseline_run_id=b_run_id,
+            variation_run_id=v_run_id,
         )
-        # also clean up receipt if partially written
-        try:
-            if receipt_path.is_file():
-                receipt_path.unlink()
-            # if pair_root now empty, remove it
-            if pair_root.exists() and pair_root.is_dir() and not any(pair_root.iterdir()):
-                pair_root.rmdir()
-        except Exception:  # noqa: S110
-            pass
-        raise
-    except Exception as exc:
-        # unexpected failure - also rollback
-        _rollback_on_failure(
-            pair_root=pair_root,
-            baseline_final=baseline_final if published_baseline else None,
-            variation_final=variation_final if published_variation else None,
-            registry_path=registry_path,
-            baseline_created=baseline_created,
-            variation_created=variation_created,
-            baseline_bundle_id=b_bundle_id if "b_bundle_id" in locals() else None,
-            variation_bundle_id=v_bundle_id if "v_bundle_id" in locals() else None,
-            baseline_run_id=b_run_id if "b_run_id" in locals() else None,
-            variation_run_id=v_run_id if "v_run_id" in locals() else None,
-        )
-        try:
-            if receipt_path.is_file():
-                receipt_path.unlink()
-            if pair_root.exists() and pair_root.is_dir() and not any(pair_root.iterdir()):
-                pair_root.rmdir()
-        except Exception:  # noqa: S110
-            pass
+        if isinstance(exc, (WhatIfPairError, KeyboardInterrupt)):
+            raise
         raise WhatIfPairError("unexpected_error", f"Pair generation failed: {exc}") from exc
     finally:
         # always remove staging root
@@ -1141,16 +1123,11 @@ def _rollback_on_failure(
     for p in (baseline_final, variation_final):
         if p is not None and p.exists():
             shutil.rmtree(p, ignore_errors=True)
-    # attempt to remove empty pair_root
-    try:
-        if pair_root.exists() and pair_root.is_dir() and not any(pair_root.iterdir()):
-            pair_root.rmdir()
-    except Exception:  # noqa: S110
-        pass
+    if baseline_final is not None or variation_final is not None:
+        with suppress(OSError):
+            pair_root.rmdir()  # Never remove unrelated files.
     # registry rollback: delete only rows we created (F-4: idempotent rows preserved)
     try:
-        import sqlite3
-
         if not registry_path.exists():
             return
         conn = sqlite3.connect(str(registry_path))

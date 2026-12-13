@@ -253,3 +253,58 @@ def test_builder_keeps_the_active_demo_and_generates_edited_values(
     ]
     assert str(target) in choices.options
     assert all("tests/fixtures" not in path for path in choices.options)
+
+
+def test_saved_work_reopens_after_restart_without_mutating_the_active_pair(
+    starter: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from traffictwin.synthetic.bundles import write_synthetic_bundle
+    from traffictwin.synthetic.scenarios import preset_config
+    from traffictwin.synthetic.whatif_pair import (
+        WhatIfPairRequest,
+        WhatIfVariationOverrides,
+        generate_whatif_pair,
+    )
+
+    for key, value in launch_workspace(starter, dry_run=True).environment.items():
+        monkeypatch.setenv(key, value)
+    app_test = vars(import_module("streamlit.testing.v1"))["AppTest"]
+    script = "src/traffictwin/ui/workbench/app.py"
+    clean = app_test.from_file(script).run(timeout=40)
+    assert not any(w.label == "Saved run or comparison" for w in clean.selectbox)
+    single = write_synthetic_bundle(preset_config("baseline"), starter / "generated/saved")
+    pair = generate_whatif_pair(
+        WhatIfPairRequest(
+            baseline_preset="baseline",
+            pair_name="saved-pair",
+            experiment_id="saved-work",
+            variation_overrides=WhatIfVariationOverrides(vehicle_count=12),
+        ),
+        registry_path=starter / "registry.sqlite",
+        workspace_path=starter,
+    )
+
+    first = app_test.from_file(script).run(timeout=40)
+    assert not first.exception
+    menu = first.selectbox(key="tt_saved")
+    assert len(menu.options) == 2
+    assert any("saved-pair" in option for option in menu.options)
+    menu.set_value(f"bundles/{pair.pair_id}").run(timeout=20)
+    assert not first.exception
+    assert first.session_state["selected_variation_run"] == str(starter / "bundles/stressed_demand")
+    assert any("12 vehicles" in x.value for x in first.caption)
+    first.button(key="tt_saved_compare").click().run(timeout=25)
+    assert not first.exception and first.title[0].value == "What-if Compare"
+    assert first.session_state["selected_baseline_run"] == pair.baseline_bundle_path
+    assert first.session_state["selected_variation_run"] == pair.variation_bundle_path
+
+    second = app_test.from_file(script).run(timeout=40)
+    second.selectbox(key="tt_saved").set_value("generated/saved").run(timeout=20)
+    assert not second.exception
+    assert not any(b.label == "Compare saved pair" for b in second.button)
+    next(b for b in second.button if b.label == "Replay saved run").click().run(timeout=25)
+    assert not second.exception and second.title[0].value == "Traffic replay"
+    assert Path(second.selectbox(key="replay_bundle_path").value) == single
+    assert second.session_state["selected_variation_run"] == str(
+        starter / "bundles/stressed_demand"
+    )

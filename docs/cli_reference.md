@@ -1387,7 +1387,7 @@ prepare deterministic reports.
 ### `traffictwin demo reset PATH --yes`
 
 Purpose: regenerate a marked standalone demo workspace. The command refuses unconfirmed resets and
-does not operate on unmarked arbitrary directories.
+does not operate on unmarked arbitrary directories. A successful reset replaces all contents, including saved runs. See [reset and recovery](standalone_demo.md#reset).
 
 ### `traffictwin demo status PATH`
 

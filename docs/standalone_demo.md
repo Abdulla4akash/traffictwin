@@ -127,7 +127,9 @@ uv run traffictwin report full .demo/bundles/stressed_demand \
 uv run traffictwin demo reset .demo --yes
 ```
 
-Reset replaces the contents of a marked TrafficTwin demo and keeps its original size. Copy any edits or new reports elsewhere first. For a larger example set, create a new full workspace.
+Reset replaces the contents of a marked TrafficTwin demo and keeps its original size. Copy your edits, generated runs, What-If pairs and reports elsewhere first. For a larger example set, create a new full workspace.
+
+If generation raises an error during a reset, TrafficTwin tries to restore the previous folder. Incomplete output is kept separately in a hidden sibling directory named `.<name>-tt-recovery-<id>`. Read the terminal message before removing any files. After a power loss, check this directory for `previous` before trying another reset. Stop any running server before resetting the folder it uses.
 
 ## Limitations
 

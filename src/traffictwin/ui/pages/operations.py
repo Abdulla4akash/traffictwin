@@ -20,7 +20,7 @@ from traffictwin.ui.charts import (
 )
 from traffictwin.ui.components.badges import badge_markdown, badge_row
 from traffictwin.ui.components.unavailable import render_unavailable_panel
-from traffictwin.ui.labels import DataMode
+from traffictwin.ui.labels import DataMode, recorded_samples
 from traffictwin.ui.pages.helpers import (
     load_selected_analysis,
     render_source_caption,
@@ -287,15 +287,23 @@ def _render_filters(tables: CanonicalTables) -> ReplayFilters:
     _initialise_filter_widget("replay_filter_rsu", rsu_options, filters.rsu_id)
     _initialise_filter_widget("replay_filter_task_class", task_class_options, filters.task_class)
     _initialise_filter_widget("replay_filter_incident", incident_options, filters.incident_type)
-    incident_type_label = (
-        "incident type" if len(options["incident_types"]) == 1 else "incident types"
-    )
-    st.caption(
-        f"Available: {len(options['vehicles'])} vehicles · {len(options['rsus'])} RSUs · "
-        f"{len(options['task_classes'])} task classes · "
-        f"{len(options['incident_types'])} {incident_type_label}. "
-        "Choose a value to filter the current-window counts and matching views below."
-    )
+    available = [
+        f"{len(options[key])} {singular if len(options[key]) == 1 else plural}"
+        for key, singular, plural in (
+            ("vehicles", "vehicle", "vehicles"),
+            ("rsus", "RSU", "RSUs"),
+            ("task_classes", "task class", "task classes"),
+            ("incident_types", "incident type", "incident types"),
+        )
+        if options[key]
+    ]
+    if available:
+        st.caption(
+            "Available filters · " + " · ".join(available) + ". "
+            "Choose a value to filter the current-window counts and matching views below."
+        )
+    else:
+        st.caption("No recorded fields are available for these filters.")
     st.button(
         "Reset filters",
         key="replay_filter_reset",
@@ -553,6 +561,7 @@ def _preferred_replay_path(
     if (
         current_choice is not None
         and current_choice.path.name == "baseline"
+        and not current_choice.path.parent.name.startswith("whatif-")
         and current_choice.incident_count == 0
     ):
         incident_choice = min(
@@ -572,11 +581,13 @@ def _replay_bundle_label(choice: ReplayBundleChoice) -> str:
     """Return a compact evidence summary for one replay bundle."""
 
     name = choice.path.name.replace("_", " ").title()
-    vehicle_label = "vehicle" if choice.vehicle_count == 1 else "vehicles"
-    incident_label = "incident" if choice.incident_count == 1 else "incidents"
-    return (
-        f"{name} — {choice.vehicle_count} {vehicle_label}, {choice.incident_count} {incident_label}"
-    )
+    if choice.path.name in {"baseline", "variation"} and choice.path.parent.name.startswith(
+        "whatif-"
+    ):
+        pair_name = choice.path.parent.name.removeprefix("whatif-").rpartition("-")[0]
+        if pair_name:
+            name = f"{name} · {pair_name}"
+    return f"{name} — {recorded_samples(choice.vehicle_count, choice.incident_count)}"
 
 
 def _activate_replay_bundle(selected_path: str) -> None:

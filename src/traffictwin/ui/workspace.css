@@ -15,6 +15,47 @@
 }
 [data-testid="stMain"] h3 { font-size: 1.2rem; }
 [data-testid="stMetricValue"] { font-variant-numeric: tabular-nums; letter-spacing: -.035em; }
+/* Wrap long evidence IDs and workspace paths without altering preformatted code. */
+[data-testid="stMain"] :is(li, p, td, dd),
+[data-testid="stMain"] :is(li, p, td, dd) code { overflow-wrap: anywhere; }
+/* Keep evidence labels and long identifiers readable inside narrow metric cards. */
+.stMetric :is([data-testid="stMetricLabel"], [data-testid="stMetricValue"]) :is([data-testid="stMarkdownContainer"], p) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+}
+[data-testid="stMetricLabel"] { height: auto; min-height: 1.5rem; }
+[data-testid="stMetricLabel"] p { line-height: 1.35; }
+.stColumn .stMetric { container-type: inline-size; }
+:where(.stColumn) [data-testid="stMetricValue"] {
+  font-size: clamp(1.125rem, 13cqw, 2rem);
+}
+.stColumn:has(> .stVerticalBlock > :only-child > .stMetric) {
+  display: flex;
+}
+.stColumn > .stVerticalBlock > :only-child:has(> .stMetric),
+.stColumn > .stVerticalBlock > :only-child > .stMetric,
+.stColumn > .stVerticalBlock > :only-child > .stMetric > div {
+  height: 100%;
+}
+.stColumn > .stVerticalBlock > :only-child > .stMetric > div {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+/* Use the available work area after the sidebar has taken its share. */
+[data-testid="stMainBlockContainer"] { container: workbench / inline-size; }
+@container workbench (min-width: 38.01rem) and (max-width: 58rem) {
+  .stHorizontalBlock:has(> .stColumn:nth-child(6) > .stVerticalBlock > :only-child > :is(.stMetric, .stButton)) > .stColumn {
+    min-width: calc(33.33% - .68rem);
+  }
+}
+@container workbench (max-width: 38rem) {
+  .stHorizontalBlock > .stColumn { min-width: 100%; }
+  .stHorizontalBlock:has(> .stColumn:nth-child(4) > .stVerticalBlock > :only-child > :is(.stMetric, .stButton)) > .stColumn {
+    min-width: calc(50% - .5rem);
+  }
+}
 [data-testid="stSidebarUserContent"] { padding-block: .25rem 1.6rem; }
 /* Dark themes need a light accent for text, and a deeper fill under white labels. */
 [data-testid="stMain"] button:is([kind="primary"],[kind="primaryFormSubmit"]):enabled {
@@ -33,12 +74,12 @@
   font-weight: 650;
   font-size: .69rem;
   letter-spacing: .12em;
-  padding: .75rem .6rem 0;
+  padding: .55rem .6rem 0;
 }
 .st-key-tt_nav [data-testid="stPageLink"] p { font-size: .93rem; line-height: 1.45; }
-.st-key-tt_brand { padding: 0 0 .8rem .3rem; }
+.st-key-tt_brand { padding: 0 0 .55rem .3rem; }
 .st-key-tt_brand p { font-size: 1.4rem; letter-spacing: -.04em; }
-.st-key-tt_tools { margin: .78rem 0 .45rem; }
+.st-key-tt_tools { margin: .55rem 0 .35rem; }
 .st-key-tt_nav [data-testid="stPageLink"] a { border-radius: .45rem; }
 .st-key-tt_nav [data-testid="stPageLink"] a[aria-current="page"] {
   background: #14b8a626;

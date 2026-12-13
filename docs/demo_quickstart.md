@@ -68,6 +68,10 @@ uv run --locked traffictwin report compare .traffictwin-demo/bundles/baseline .t
 
 Open `.traffictwin-demo/reports/first-comparison.html` locally. The workspace also contains a SQLite registry, YAML seeds, run bundles, four initial reports and three saved comparison files. The [Python example](../examples/first_comparison.py) needs no persistent workspace.
 
+## Return to your work
+
+Start TrafficTwin again from the same folder. Once you have created a scenario or comparison in the default location, **Home → Saved runs** lets you [reopen it](user_guide.md#reopen-saved-work) without typing its path. A successful demo reset removes saved work, so use a separate workspace for a clean start.
+
 ## Troubleshooting
 
 | Symptom | What to do |

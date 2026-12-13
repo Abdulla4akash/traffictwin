@@ -100,3 +100,81 @@ def test_symlink_cannot_authorize_replacement(tmp_path: Path) -> None:
         reset_workspace(unrelated, yes=True)
     assert note.read_text(encoding="utf-8") == "private"
     assert workspace_status(folder).valid_workspace
+
+
+def test_interrupted_first_creation_can_be_retried(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from traffictwin.demo import workspace as demo
+
+    root = tmp_path / "fresh start"
+
+    def stop(workspace: Path) -> int:
+        (workspace / "notes.txt").write_text("added during creation")
+        raise OSError("stopped before reporting")
+
+    with monkeypatch.context() as context:
+        context.setattr(demo, "_write_report_outputs", stop)
+        with pytest.raises(ValueError, match="stopped before reporting"):
+            initialise_workspace(root, starter=True)
+    assert not root.exists()
+    saved = next(tmp_path.glob(".fresh start-tt-recovery-*/incomplete"))
+    assert (saved / "notes.txt").read_text() == "added during creation"
+    initialise_workspace(root, starter=True)
+    assert workspace_status(root).valid_workspace
+
+
+@pytest.mark.parametrize("failure", [KeyboardInterrupt(), OSError("write interrupted")])
+def test_reset_restores_original_workspace_on_interruption(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: BaseException
+) -> None:
+    from traffictwin.demo import workspace as demo
+
+    root = tmp_path / "my-demo"
+    initialise_workspace(root, starter=True)
+    (root / "notes.md").write_text("my notes")
+    (root / "generated").mkdir()
+    (root / "generated" / "settings.yaml").write_text("unchanged")
+    before = {p.relative_to(root): p.read_bytes() for p in root.rglob("*") if p.is_file()}
+
+    def stop(workspace: Path) -> int:
+        raise failure
+
+    monkeypatch.setattr(demo, "_write_report_outputs", stop)
+    expected = KeyboardInterrupt if isinstance(failure, KeyboardInterrupt) else ValueError
+    with pytest.raises(expected):
+        reset_workspace(root, yes=True)
+    assert before == {p.relative_to(root): p.read_bytes() for p in root.rglob("*") if p.is_file()}
+    assert workspace_status(root).valid_workspace
+    assert not list(tmp_path.glob(".my-demo-tt-recovery-*/previous"))
+
+
+def test_status_covers_other_examples_and_refuses_linked_files(tmp_path: Path) -> None:
+    root = tmp_path / "demo"
+    initialise_workspace(root, starter=True)
+    target = root / "bundles/under_offloading/tasks.csv"
+    target.rename(tmp_path / "other.csv")
+    assert not workspace_status(root).valid_workspace
+    with pytest.raises(ValueError, match="under_offloading/tasks.csv"):
+        launch_workspace(root, dry_run=True)
+    target.symlink_to(tmp_path / "other.csv")
+    assert not workspace_status(root).valid_workspace
+    target.unlink()
+    (tmp_path / "other.csv").rename(target)
+    assert workspace_status(root).valid_workspace
+
+
+@pytest.mark.parametrize("relative", ["../other", "bundles/../../other", "bundles/baseline"])
+def test_unrecognised_paths_cannot_authorise_a_reset(tmp_path: Path, relative: str) -> None:
+    root = tmp_path / "demo"
+    initialise_workspace(root, starter=True)
+    marker = root / "workspace.yaml"
+    data = yaml.safe_load(marker.read_text())
+    data["scenarios"][-1] = {"name": Path(relative).name, "bundle": relative}
+    marker.write_text(yaml.safe_dump(data))
+    note = root / "notes.txt"
+    note.write_text("kept")
+    with pytest.raises(ValueError, match="Invalid demo bundle path"):
+        reset_workspace(root, yes=True)
+    assert note.read_text() == "kept"
+    assert not workspace_status(root).valid_workspace

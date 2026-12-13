@@ -13,7 +13,7 @@ from traffictwin.ui.labels import PAGE_DESCRIPTIONS, UiPage
 # Use the existing routes as the single source of truth for icons, titles and scripts.
 # The hidden default root and /home are intentionally aliases.
 SHORTCUTS = {
-    "Workspace": ("home", "whatif-studio", "bundle-import", "sumo"),
+    "Workspace": ("home", "whatif-studio", "scenario-builder", "bundle-import", "sumo"),
     "Analysis": ("run-overview", "compare", "replay", "provenance", "reports"),
     "Explore": ("guided-workflow", "manchester", "experimental-results"),
 }

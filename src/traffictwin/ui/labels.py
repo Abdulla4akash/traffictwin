@@ -254,3 +254,17 @@ DIAGNOSTIC_NOTICE = (
     "These are deterministic, evidence-based diagnostic hypotheses. They are not proven root "
     "causes and should be verified through controlled follow-up experiments."
 )
+
+
+def recorded_samples(vehicles: int, incidents: int) -> str:
+    """Describe only recorded evidence. Missing files cannot establish a zero count."""
+
+    vehicle_text = (
+        f"{vehicles} vehicle" + ("" if vehicles == 1 else "s") if vehicles else "no vehicle samples"
+    )
+    incident_text = (
+        f"{incidents} incident" + ("" if incidents == 1 else "s")
+        if incidents
+        else "no incident records"
+    )
+    return f"{vehicle_text}, {incident_text}"

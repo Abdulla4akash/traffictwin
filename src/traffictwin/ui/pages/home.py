@@ -10,6 +10,7 @@ from traffictwin.demo.workspace import workspace_status
 from traffictwin.integration.manchester.boundary_reference import ManchesterBoundaryError
 from traffictwin.ui.components.badges import badge_row, evidence_state_badge
 from traffictwin.ui.components.cards import section_header
+from traffictwin.ui.components.saved_runs import render_saved_runs
 from traffictwin.ui.components.scenario_preview import render_scenario_preview
 from traffictwin.ui.demo_workspace_service import (
     _DEMO_WORKSPACE_FLASH_KEY,
@@ -104,6 +105,7 @@ def _render_v07_home(config: UiConfig) -> None:
                 kind="primary",
                 width="stretch",
             )
+            render_saved_runs(effective_workspace)
             render_scenario_preview(effective_workspace)
         else:
             st.title("Model a traffic scenario. Run or import it. Compare the evidence.")

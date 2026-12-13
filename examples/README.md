@@ -50,9 +50,9 @@ Open **Replay filters** and choose `veh-002` to see one path. Choose **Clear** a
 
 ## Create your own run
 
-Use **Find a tool** to open [Scenario Builder](../docs/user_guide.md#scenario-builder). Leave **Baseline** selected. Change **Scenario ID** to `commuter-trial`. On **Traffic & incident**, set **Vehicle count** to `13` and press Enter. Check the output directory and click **Generate And Validate Bundle**. From the receipt, choose **Replay generated run**. The dataset selector should show 13 vehicles and zero incidents.
+Open [Scenario Builder](../docs/user_guide.md#scenario-builder) in the sidebar. Leave **Baseline** selected. Change **Scenario ID** to `commuter-trial`. On **Traffic & incident**, set **Vehicle count** to `13` and press Enter. Check the output directory and click **Generate And Validate Bundle**. From the receipt, choose **Replay generated run**. The dataset selector should show 13 vehicles and no incident records.
 
-Your original baseline still has 20 vehicles. To keep a second experiment, give it another ID. For a side-by-side comparison with a record of the settings you changed, use [What-If Studio](../docs/user_guide.md#what-if-studio).
+Close and reopen the app, then choose **Home → Saved runs → Run · commuter-trial → Replay saved run**. Your original baseline still has 20 vehicles. To keep a second experiment, give it another ID. For a side-by-side comparison with a record of the settings you changed, use [What-If Studio](../docs/user_guide.md#what-if-studio).
 
 ## Trace a metric
 

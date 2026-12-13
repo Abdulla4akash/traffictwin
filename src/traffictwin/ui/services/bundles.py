@@ -13,6 +13,7 @@ from traffictwin.ingestion.batch import (
     validate_bundle_batch,
 )
 from traffictwin.ingestion.bundle import (
+    BundleValidationResult,
     StreamingBundleImportResult,
     import_bundle,
     import_bundle_streaming,
@@ -45,6 +46,7 @@ from traffictwin.storage.registry import (
     BundleImportResult,
     RegistryConflictError,
 )
+from traffictwin.synthetic.whatif_pair import WhatIfPairError, load_saved_whatif_pair
 from traffictwin.ui.services.metrics import (
     build_diagnostic_report_for_ui,
     build_evidence_pack_for_ui,
@@ -218,22 +220,34 @@ def list_replay_bundles_for_ui(
     *,
     current_path: str | Path | None = None,
 ) -> list[ReplayBundleChoice]:
-    """Return valid top-level bundles available to the historical replay page."""
+    """Include the active comparison alongside the ordinary top-level bundles."""
 
     root_path = Path(root)
     candidates = {
-        manifest.parent for manifest in root_path.glob("*/manifest.yaml") if manifest.is_file()
+        manifest.parent
+        for manifest in root_path.glob("*/manifest.yaml")
+        if not manifest.parent.is_symlink() and not manifest.is_symlink() and manifest.is_file()
     }
     if (root_path / "manifest.yaml").is_file():
         candidates.add(root_path)
+    checked: dict[Path, BundleValidationResult] = {}
     if current_path is not None:
         current = Path(current_path)
         if (current / "manifest.yaml").is_file():
             candidates.add(current)
+        if current.name in {"baseline", "variation"} and current.parent.name.startswith("whatif-"):
+            try:
+                pair = load_saved_whatif_pair(current.parent)
+            except WhatIfPairError:
+                # Never infer an unverified sibling from a directory name alone.
+                pass
+            else:
+                checked = {item.source: item for item in (pair.baseline, pair.variation)}
+                candidates.update(checked)
 
     choices: list[ReplayBundleChoice] = []
     for path in sorted(candidates, key=lambda item: str(item)):
-        result = validate_bundle(path)
+        result = checked.get(path) or validate_bundle(path)
         if result.manifest is None or not result.report.may_import:
             continue
         choices.append(

@@ -26,6 +26,16 @@ Changing a preview alone leaves your working pair intact. The sidebar keeps comm
 
 The [first comparison walkthrough](demo_quickstart.md#read-the-first-result) explains the completion counts and the limits of this example. For an install-free tour, [download the offline explorer](../examples/TrafficTwin-demo.zip?raw=true), extract it and open `index.html`.
 
+## Reopen saved work
+
+After you create a [scenario](#scenario-builder) or a [What-If pair](#what-if-studio) in its default folder, return to **Home → Saved runs**. This control appears above the built-in examples and lists the most recently saved items first. Restarting TrafficTwin from the same folder brings them back.
+
+1. Choose a run or comparison. TrafficTwin checks its files and shows the vehicle and incident counts. Choosing an item here leaves the active comparison unchanged.
+2. Use **Replay saved run** or **Inspect saved run**. For a pair, these actions open the variation. **Replay dataset** also offers its matching baseline. Select **Compare saved pair** to work with both runs.
+3. If verification fails, keep the files and use **Import runs** to review the findings. You can still work with other items.
+
+The picker looks in `generated/<scenario>` and `bundles/whatif-<name>-<id>` in the current demo workspace. It skips linked directories. For custom locations, use **Import runs** or **Comparison → Choose run bundles**. Opening an item does not register it again.
+
 ## Guided Demo
 
 Open **Guided Demo** and choose **Start Synthetic Demo** for a first visit. Pause to inspect the changed settings or use **Next** to advance. On the final step, choose **Open this comparison** or **Replay stressed demand** to continue with the same pair. The live bus and historical tours need an appropriate source and show what is missing when it is unavailable. Bus locations describe the vehicles in that feed, not general traffic.
@@ -120,7 +130,7 @@ the exact-ledger bound are refused visibly. This page launches no simulator. See
 
 ## Scenario Builder
 
-Use **Find a tool** to open **Scenario Builder**. Start with **Baseline** to produce a single deterministic run. For a pair of runs and a ledger of the differences, use [What-If Studio](#what-if-studio).
+Open **Scenario Builder** in the sidebar. Start with **Baseline** to produce a single deterministic run. For a pair of runs and a ledger of the differences, use [What-If Studio](#what-if-studio).
 
 1. On **Scenario**, give your copy a new ID, such as `commuter-trial`. The default is `my-baseline`.
 2. Open **Traffic & incident**, set **Vehicle count** to `13` and press Enter. The preview updates when you finish editing a field. **Tasks & RSUs** controls the workload and roadside capacity.
@@ -144,7 +154,7 @@ Build two deterministic local runs and compare their outputs. The studio uses Tr
 4. Select **Generate comparison**. The studio validates both bundles, checks that their experiment and baseline identifiers agree, then publishes and registers the pair together.
 5. Keep the receipt with the pair ID, run IDs, validation status and fingerprints. Choose **Open Compare (pre-filled)**, select **Replay variation** or inspect either run in **Run Overview**.
 
-An identical request reuses the verified pair. An incomplete pair or a conflicting destination produces an error. Choose a new name or inspect the existing files before retrying. The studio stages both outputs before publication and protects unrelated files.
+Home lists pairs created in the default folder under [Saved runs](#reopen-saved-work). An identical request reuses the verified pair. An incomplete pair or a conflicting destination produces an error. Choose a new name or inspect the existing files before retrying. The studio stages both outputs before publication and protects unrelated files.
 
 **What-If Composer** is a separate tool. It uses a bounded surrogate fit to produce predictions and unsigned campaign drafts. Generating a draft grants no research approval.
 

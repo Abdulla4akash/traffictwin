@@ -27,6 +27,7 @@ data/derived/
 data/registry/
 .demo/
 .traffictwin-demo/
+.*-tt-recovery-*/
 /generated/
 .ci-demo/
 .ci-public/

@@ -43,6 +43,7 @@ These deterministic examples demonstrate the software. Several inputs change tog
 | Follow individual vehicles through an incident | [Replay example](examples/README.md#replay-a-congestion-incident) |
 | Create a new synthetic run | [Scenario Builder](examples/README.md#create-your-own-run) |
 | Change demand, incidents or infrastructure | [What-If Studio](docs/user_guide.md#what-if-studio) |
+| Continue after a restart | [Reopen saved runs and comparisons](docs/user_guide.md#reopen-saved-work) |
 | Inspect completed SUMO runs | [SUMO output import](docs/integration/sumo_output_adapter.md) · [Controlled example run](docs/integration/sumo_controlled_execution.md) |
 | Bring CSV, Parquet or a run bundle | [Data contract](docs/data_contract.md) · [Import examples](examples/README.md) |
 | Understand a metric or missing value | [Metric catalogue](docs/metrics_catalogue.md) · [Provenance](docs/user_guide.md#provenance-explorer) |

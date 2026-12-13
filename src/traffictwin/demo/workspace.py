@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import shutil
 import sqlite3
+import tempfile
 from contextlib import closing, suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 import yaml
 
@@ -136,11 +137,65 @@ def initialise_workspace(
 
     workspace = Path(path)
     _ensure_safe_workspace_path(workspace)
+    previous: Path | None = None
     if workspace.exists() and any(workspace.iterdir()):
         if not force:
-            msg = f"workspace already exists and is not empty: {workspace}"
-            raise FileExistsError(msg)
-        _reset_existing_workspace(workspace)
+            raise FileExistsError(f"workspace already exists and is not empty: {workspace}")
+        if not (workspace / "workspace.yaml").is_file():
+            raise PermissionError(
+                "Refusing to replace an unmarked directory. Choose an empty directory."
+            )
+        _read_workspace_manifest(workspace)
+        previous = _backup_folder(workspace) / "previous"
+        try:
+            workspace.rename(previous)
+        except OSError:
+            previous.parent.rmdir()
+            raise
+
+    # Registry records and evidence files bind the actual paths. Create these at
+    # the final location and keep the original directory intact until success.
+    owned = False
+    recovery: Path | None = None
+    try:
+        if previous is not None or not workspace.exists():
+            workspace.mkdir(mode=0o700, parents=True)
+            owned = True
+        result = _populate_workspace(workspace, starter=starter)
+    except (Exception, KeyboardInterrupt) as exc:
+        if owned:
+            # Quarantine incomplete output, including any files another program
+            # might have added. A second start can safely use the original name.
+            recovery = previous.parent if previous is not None else _backup_folder(workspace)
+            try:
+                workspace.rename(recovery / "incomplete")
+            except OSError as failure:
+                location = f" Previous workspace: {previous}." if previous else ""
+                raise OSError(
+                    f"Could not move incomplete output at {workspace}.{location}"
+                ) from failure
+        if previous is not None:
+            try:
+                previous.rename(workspace)
+            except OSError as failure:
+                raise OSError(f"Previous workspace preserved at {previous}") from failure
+        if recovery is not None and not isinstance(exc, KeyboardInterrupt):
+            raise ValueError(
+                f"{exc} Incomplete output is in {recovery / 'incomplete'}. "
+                + ("The previous workspace was restored." if previous else "You can retry.")
+            ) from exc
+        raise
+    if previous is not None:
+        shutil.rmtree(previous)
+        previous.parent.rmdir()
+    return result
+
+
+def _backup_folder(workspace: Path) -> Path:
+    return Path(tempfile.mkdtemp(prefix=f".{workspace.name}-tt-recovery-", dir=workspace.parent))
+
+
+def _populate_workspace(workspace: Path, *, starter: bool) -> WorkspaceInitialiseResult:
     _create_workspace_dirs(workspace)
 
     registry_path = workspace / "registry.sqlite"
@@ -163,10 +218,10 @@ def initialise_workspace(
 
     if starter:
         imported_count = _import_demo_bundles(workspace, registry, bundle_paths)
-        if imported_count != len(bundle_paths):
-            raise ValueError("Some starter runs could not be registered. Choose a new directory.")
     else:
         imported_count = _prepare_full_demo(workspace, registry, bundle_paths)
+    if imported_count != len(bundle_paths):
+        raise ValueError("Some synthetic runs could not be registered.")
     _write_comparison_outputs(workspace)
     report_count = _write_report_outputs(workspace)
     manifest_path = _write_workspace_manifest(workspace, bundle_paths, starter=starter)
@@ -408,9 +463,9 @@ def workspace_status(path: str | Path) -> WorkspaceStatus:
                     )
                 if imported_run_count < scenario_count:
                     messages.append("Some demo runs are missing from registry.sqlite")
-            for name in ("baseline", "stressed_demand"):
-                if not (workspace / "bundles" / name / "manifest.yaml").is_file():
-                    messages.append(f"Missing {name} example")
+            for relative in _demo_bundle_paths(scenarios):
+                if issue := _check_example_files(workspace, relative):
+                    messages.append(issue)
             valid = not messages
         except (OSError, ValueError) as exc:
             messages.append(str(exc))
@@ -887,24 +942,47 @@ def _read_workspace_manifest(workspace: Path) -> dict[str, object]:
     ):
         msg = f"not a TrafficTwin standalone demo workspace: {workspace}"
         raise ValueError(msg)
+    _demo_bundle_paths(raw["scenarios"])
     return raw
 
 
-def _reset_existing_workspace(workspace: Path) -> None:
-    if workspace.exists():
-        _ensure_safe_workspace_path(workspace)
-        if any(workspace.iterdir()):
-            if not (workspace / "workspace.yaml").is_file():
-                raise PermissionError(
-                    "Refusing to replace an unmarked directory. Choose an empty directory."
-                )
-            _read_workspace_manifest(workspace)
-            for child in workspace.iterdir():
-                if child.is_dir() and not child.is_symlink():
-                    shutil.rmtree(child)
-                else:
-                    child.unlink()
-    workspace.mkdir(parents=True, exist_ok=True)
+def _demo_bundle_paths(scenarios: object) -> list[str]:
+    """Restrict the marker to unique, workspace-relative paths in the bundle tree."""
+
+    if not isinstance(scenarios, list):
+        raise ValueError("Missing demo scenario list.")
+    paths: list[str] = []
+    for row in scenarios:
+        relative = row.get("bundle") if isinstance(row, dict) else None
+        if not isinstance(relative, str) or "\\" in relative or ":" in relative or "\0" in relative:
+            raise ValueError("Invalid demo bundle path.")
+        path = PurePosixPath(relative)
+        if (
+            len(path.parts) < 2
+            or path.parts[0] != "bundles"
+            or ".." in path.parts
+            or path.as_posix() != relative
+            or row.get("name") != path.name
+            or relative in paths
+        ):
+            raise ValueError("Invalid demo bundle path.")
+        paths.append(relative)
+    if not {"bundles/baseline", "bundles/stressed_demand"} <= set(paths):
+        raise ValueError("Demo marker is missing its first comparison.")
+    return paths
+
+
+def _check_example_files(workspace: Path, relative: str) -> str | None:
+    folder = workspace
+    for part in PurePosixPath(relative).parts:
+        folder /= part
+        if folder.is_symlink():
+            return f"Linked directory in demo example {relative}"
+    for name in ("manifest.yaml", "seed.yaml", "tasks.csv"):
+        file = folder / name
+        if file.is_symlink() or not file.is_file():
+            return f"Missing or linked demo file: {relative}/{name}"
+    return None
 
 
 def _ensure_safe_workspace_path(workspace: Path) -> None:
