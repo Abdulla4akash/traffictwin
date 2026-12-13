@@ -30,28 +30,25 @@ Preflight discovers only the PATH-resolved `sumo` entry, resolves a normal packa
 to its regular target, and requires a reported `1.27.x` version (the adapter's validated
 contract). Its exact name, version, and streaming SHA-256 are rechecked immediately before
 execution. Without a supported runtime the UI and CLI show the exact reason and refuse to execute
-— no fake process is substituted. To enable real execution, install Eclipse SUMO yourself, for
-example:
-
-```bash
-brew install sumo
-```
-
-TrafficTwin never installs software.
+without substituting a simulated response. Install a supported Eclipse SUMO release separately
+and run `sumo --version` in the shell you use to start TrafficTwin. A package manager may
+provide a version outside the `1.27.x` series. You can still open the bundled XML example
+without an executable. See [the example walkthrough](../../examples/README.md).
 
 ## UI: click-by-click
 
-1. Open **SUMO Output Import**.
-2. In **Controlled one-click SUMO run**, review the preset's factual workload (window,
+1. Open **Import SUMO** in the sidebar.
+2. Expand **Run the controlled SUMO example** and review the preset's factual workload (window,
    vehicles, seed) and the discovered SUMO readiness.
 3. Enter a **new** output directory; the registry path is the page's configured active registry.
 4. Tick the explicit synthetic-run confirmation.
 5. Click **Validate, Run and Import** — the single final action, disabled while the runtime is
    unsupported or any input is missing.
 6. Inspect the foreground status, stage table, receipt/output/import fingerprints, output
-   inventory, and limitations. **Imported controlled SUMO execution records** lists registered
-   runs from the registry and therefore survives Streamlit restarts; the ordinary import view
-   and Run Overview analyse the imported run like any other accepted SUMO result.
+   inventory, and limitations. Open **Previously imported SUMO runs**
+   and expand **Imported controlled SUMO execution records** to see registered
+   runs after a restart. The ordinary import view and Run Overview analyse the imported run
+   like any other accepted SUMO result.
 
 ## CLI
 

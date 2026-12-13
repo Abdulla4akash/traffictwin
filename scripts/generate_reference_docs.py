@@ -1242,6 +1242,7 @@ MODEL_TYPES: dict[str, type[BaseModel]] = {
 
 CLI_COMMANDS = [
     [],
+    ["start"],
     ["validate-seed"],
     ["normalise-seed"],
     ["capabilities"],

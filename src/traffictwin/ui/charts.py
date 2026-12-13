@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter, defaultdict
+from html import escape
 from typing import cast
 
 import plotly.graph_objects as go
@@ -145,12 +146,29 @@ def corridor_snapshot_rows(
     )
 
 
+def active_incident_labels(
+    tables: CanonicalTables, timestamp_s: float, incident_type: str | None = None
+) -> list[str]:
+    """Return matched incident metadata without guessing spatial coordinates."""
+
+    return [
+        f"{incident.incident_type} ({incident.location or 'location unavailable'})"
+        for incident in tables.incidents
+        if incident.timestamp_s <= timestamp_s
+        and (incident_type is None or incident.incident_type == incident_type)
+        and (
+            incident.duration_s is None or timestamp_s <= incident.timestamp_s + incident.duration_s
+        )
+    ]
+
+
 def corridor_figure(
     tables: CanonicalTables,
     timestamp_s: float,
     *,
     vehicle_id: str | None = None,
     incident_type: str | None = None,
+    annotate_incidents: bool = True,
 ) -> go.Figure | None:
     """Build a non-geographic coordinate-plane replay for synthetic/source vehicle positions."""
 
@@ -160,73 +178,127 @@ def corridor_figure(
     grouped: dict[str, list[dict[str, object]]] = defaultdict(list)
     for row in rows:
         grouped[str(row["vehicle_id"])].append(row)
+    # Keep the coordinate frame still while the cursor moves. Axis limits refer
+    # to the whole source, but traces never include observations after the cursor.
+    coordinates = [r for r in tables.vehicles if r.x is not None and r.y is not None]
+
+    def limits(values: list[float]) -> list[float]:
+        low, high = min(values), max(values)
+        margin = (high - low) * 0.08 or 1.0
+        return [low - margin, high + margin]
+
+    trails: list[dict[str, object] | None] = []
+    current_rows = []
+    for history in grouped.values():
+        if trails:
+            trails.append(None)
+        # One short trail per vehicle reduces overlap. Inspect the entire
+        # recorded path by selecting an individual vehicle in Replay filters.
+        trails.extend(history if len(grouped) == 1 else history[-2:])
+        current_rows.append(history[-1])
     figure = go.Figure()
-    for identifier, history in sorted(grouped.items()):
-        figure.add_trace(
-            go.Scatter(
-                x=[row["x"] for row in history],
-                y=[row["y"] for row in history],
-                mode="lines",
-                line={"width": 1.5},
-                name=f"{identifier} path",
-                legendgroup=identifier,
-                showlegend=False,
-                hoverinfo="skip",
-            )
+    figure.add_trace(
+        go.Scatter(
+            x=[row["x"] if row else None for row in trails],
+            y=[row["y"] if row else None for row in trails],
+            mode="lines",
+            line={"width": 3, "color": "rgba(26, 164, 146, .36)"},
+            connectgaps=False,
+            name="Recorded path",
+            showlegend=False,
+            hoverinfo="skip",
         )
-        current = history[-1]
-        figure.add_trace(
-            go.Scatter(
-                x=[current["x"]],
-                y=[current["y"]],
-                mode="markers+text",
-                marker={"size": 11},
-                text=[identifier],
-                textposition="top center",
-                name=identifier,
-                legendgroup=identifier,
-                showlegend=False,
-                customdata=[
-                    [current["timestamp_s"], current["speed_mps"], current["lane"], current["tier"]]
-                ],
-                hovertemplate=(
-                    "%{text}<br>x=%{x}<br>y=%{y}<br>time=%{customdata[0]} s"
-                    "<br>speed=%{customdata[1]} m/s<br>lane=%{customdata[2]}"
-                    "<br>tier=%{customdata[3]}<extra></extra>"
-                ),
-            )
+    )
+    figure.add_trace(
+        go.Scatter(
+            x=[row["x"] for row in current_rows],
+            y=[row["y"] for row in current_rows],
+            mode="markers+text" if len(grouped) == 1 else "markers",
+            marker={"size": 12, "color": "#068979", "line": {"color": "#eefbfa", "width": 1}},
+            text=[escape(str(row["vehicle_id"])) for row in current_rows],
+            textposition="top center",
+            name="Last recorded position",
+            showlegend=False,
+            customdata=[
+                [
+                    row["timestamp_s"],
+                    f"{row['speed_mps']} m/s" if row["speed_mps"] is not None else "unavailable",
+                    escape(str(row["lane"] or "unavailable")),
+                    escape(str(row["tier"] or "unavailable")),
+                ]
+                for row in current_rows
+            ],
+            hovertemplate=(
+                "<b>%{text}</b> · %{customdata[0]} s<br>Position (%{x}, %{y})"
+                "<br>Speed %{customdata[1]}<br>Lane %{customdata[2]}"
+                "<br>Tier %{customdata[3]}<extra></extra>"
+            ),
         )
-    active_incidents = [
-        incident
-        for incident in tables.incidents
-        if incident.timestamp_s <= timestamp_s
-        and (incident_type is None or incident.incident_type == incident_type)
-        and (
-            incident.duration_s is None or timestamp_s <= incident.timestamp_s + incident.duration_s
-        )
-    ]
+    )
+    active_incidents = (
+        active_incident_labels(tables, timestamp_s, incident_type) if annotate_incidents else []
+    )
     if active_incidents:
-        labels = ", ".join(
-            f"{incident.incident_type} ({incident.location or 'location unavailable'})"
-            for incident in active_incidents
-        )
+        labels = ", ".join(active_incidents)
+        summary = labels[:74] + ("…" if len(labels) > 74 else "")
         figure.add_annotation(
-            x=0.01,
-            y=0.99,
+            x=0,
+            y=1.04,
             xref="paper",
             yref="paper",
             xanchor="left",
-            yanchor="top",
-            text=f"Active incident metadata: {labels}",
+            yanchor="bottom",
+            text=f"Active incident metadata: {escape(summary)}",
+            hovertext=escape(labels),
             showarrow=False,
-            bgcolor="rgba(255,247,230,0.9)",
+            bgcolor="#fff2d1",
+            font={"color": "#734514", "size": 12},
+            borderpad=5,
         )
     figure.update_layout(
-        title=f"Vehicle coordinate replay at {timestamp_s:.1f} s",
-        xaxis_title="Source x coordinate (non-geographic)",
-        yaxis_title="Source y coordinate (non-geographic)",
+        height=286,
+        margin={"l": 40, "r": 18, "b": 42, "t": 45 if active_incidents else 14},
+        xaxis_title="Source x",
+        yaxis_title="Source y",
     )
-    figure.update_yaxes(scaleanchor="x", scaleratio=1)
+    figure.update_xaxes(range=limits([cast(float, r.x) for r in coordinates]), zeroline=False)
+    figure.update_yaxes(range=limits([cast(float, r.y) for r in coordinates]), zeroline=False)
+    return figure
+
+
+def source_series_figure(
+    rows: list[dict[str, object]], *, group: str, measure: str, title: str, unit: str
+) -> go.Figure | None:
+    """Draw one line per sensor or RSU, preserving gaps and original units."""
+
+    groups: dict[str, list[dict[str, object]]] = defaultdict(list)
+    for row in rows:
+        groups[str(row[group])].append(row)
+    figure = go.Figure()
+    for source, samples in sorted(groups.items()):
+        if all(sample[measure] is None for sample in samples):
+            continue
+        ordered = sorted(samples, key=lambda sample: cast(float, sample["timestamp_s"]))
+        figure.add_trace(
+            go.Scatter(
+                x=[sample["timestamp_s"] for sample in ordered],
+                y=[sample[measure] for sample in ordered],
+                name=escape(source),
+                mode="lines+markers",
+                connectgaps=False,
+                hovertemplate="%{x} s · %{y}<extra>%{fullData.name}</extra>",
+            )
+        )
+    if not figure.data:
+        return None
+    figure.update_layout(
+        title=title,
+        xaxis_title="Time (s)",
+        yaxis_title=unit,
+        height=305,
+        margin={"t": 42, "r": 15, "b": 40, "l": 48},
+        legend={"orientation": "h", "y": -0.3},
+    )
     return figure
 
 

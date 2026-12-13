@@ -4,12 +4,17 @@ on:
   push:
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest
     strategy:
       matrix:
         python-version: ["3.11", "3.12"]
+    env:
+      UV_PYTHON: ${{ matrix.python-version }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -28,40 +33,63 @@ jobs:
         run: uv lock --check
 
       - name: Immutable research archive integrity
-        run: uv run python scripts/verify_research_archives.py
+        run: uv run --locked python scripts/verify_research_archives.py
 
       - name: Ruff format check
-        run: uv run ruff format --check .
+        run: uv run --locked ruff format --check .
 
       - name: Ruff lint
-        run: uv run ruff check .
+        run: uv run --locked ruff check .
 
       - name: Mypy
-        run: uv run mypy
+        run: uv run --locked mypy
 
       - name: Tests
-        run: uv run python -m pytest --cov=traffictwin --cov-report=term-missing
+        run: uv run --locked python -m pytest --cov=traffictwin --cov-report=term-missing
 
       - name: Generated reference consistency
         run: |
-          uv run python scripts/generate_reference_docs.py
+          uv run --locked python scripts/generate_reference_docs.py
           git diff --exit-code -- docs/reference/generated
+
+      - name: First comparison and offline example
+        run: |
+          uv run --locked python examples/first_comparison.py
+          uv run --locked python scripts/build_example_archive.py --check
 
       - name: Standalone demo smoke
         run: |
-          uv run traffictwin demo initialise .ci-demo
-          uv run traffictwin synthetic verify .ci-demo
-          uv run traffictwin provenance export .ci-demo/bundles/baseline --root-type metric --root-id task.completion.rate --format json --output .ci-demo/exports/ci_provenance.json
-          uv run traffictwin report run .ci-demo/bundles/baseline --output .ci-demo/reports/ci_run.md
-          uv run traffictwin report full .ci-demo/bundles/stressed_demand --comparison-baseline .ci-demo/bundles/baseline --output .ci-demo/reports/ci_full.html
-          uv run traffictwin release stage-demo-site .ci-demo --output .ci-public
+          uv run --locked traffictwin demo initialise .ci-demo
+          uv run --locked traffictwin synthetic verify .ci-demo
+          uv run --locked traffictwin provenance export .ci-demo/bundles/baseline --root-type metric --root-id task.completion.rate --format json --output .ci-demo/exports/ci_provenance.json
+          uv run --locked traffictwin report run .ci-demo/bundles/baseline --output .ci-demo/reports/ci_run.md
+          uv run --locked traffictwin report full .ci-demo/bundles/stressed_demand --comparison-baseline .ci-demo/bundles/baseline --output .ci-demo/reports/ci_full.html
+          uv run --locked traffictwin release stage-demo-site .ci-demo --output .ci-public
 
       - name: Fixture immutability check
         run: git diff --exit-code -- tests/fixtures examples
 
       - name: Build package
-        run: uv run python -m build
+        run: uv run --locked python -m build
 
-      - name: Build standalone Streamlit container
+      - name: Verify a clean wheel install outside the checkout
+        run: |
+          uv venv "$RUNNER_TEMP/tt-app"
+          uv pip install --python "$RUNNER_TEMP/tt-app/bin/python" dist/*.whl
+          "$RUNNER_TEMP/tt-app/bin/python" scripts/check_installed_app.py --all-pages
+
+      - name: Build and exercise the standalone container
         if: matrix.python-version == '3.12'
-        run: docker build -t traffictwin-ci .
+        run: |
+          docker build -t traffictwin-ci .
+          cid=$(docker run -d --network none traffictwin-ci)
+          trap 'docker logs "$cid" && docker rm -f "$cid"' EXIT
+          for i in {1..45}; do
+            state=$(docker inspect -f '{{.State.Health.Status}}' "$cid")
+            if [ "$state" = healthy ]; then break; fi
+            if [ "$state" = unhealthy ]; then exit 1; fi
+            sleep 2
+          done
+          test "$state" = healthy
+          test "$(docker exec "$cid" id -u)" -ne 0
+          docker exec "$cid" sh -c 'traffictwin demo status "$TRAFFICTWIN_WORKSPACE_PATH"'

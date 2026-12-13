@@ -1,21 +1,23 @@
 """Deployment-safe artifacts for the standalone synthetic TrafficTwin product."""
 
-# ruff: noqa: E501, S608 - readable embedded HTML, CSS, and JavaScript source
-
 from __future__ import annotations
 
 import hashlib
 import json
-import shutil
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from traffictwin.demo.preview import EXAMPLE_TITLES, SIGNALS, is_demo_scenario, trace_samples
 from traffictwin.demo.workspace import workspace_status
 from traffictwin.diagnostics.report import DiagnosticReport
-from traffictwin.ingestion.bundle import validate_bundle
+from traffictwin.evidence.builder import build_evidence_pack
+from traffictwin.ingestion.bundle import BundleValidationResult, validate_bundle
+from traffictwin.metrics.comparison import ComparisonStatus, compare_metric_collections
+from traffictwin.metrics.engine import compute_metrics_for_bundle
 from traffictwin.metrics.results import MetricCollection, MetricStatus
 from traffictwin.release.metadata import current_release_metadata
 from traffictwin.reporting.builder import (
@@ -25,7 +27,9 @@ from traffictwin.reporting.builder import (
     build_run_report,
 )
 from traffictwin.reporting.html import report_to_html
-from traffictwin.synthetic.bundles import DETERMINISTIC_CREATED_AT
+from traffictwin.rules.engine import evaluate_rules
+from traffictwin.synthetic.bundles import DETERMINISTIC_CREATED_AT, write_synthetic_bundle
+from traffictwin.synthetic.scenarios import preset_config
 
 Clock = Callable[[], datetime]
 SITE_MARKER = "traffictwin_synthetic_static_site"
@@ -77,7 +81,6 @@ def stage_synthetic_demo_site(
     if not status.valid_workspace:
         raise ValueError(f"not a valid TrafficTwin demo workspace: {workspace_path}")
     target = Path(output)
-    _prepare_target(target, overwrite=overwrite)
     now = (clock or _fixed_clock)()
     scenario_ids = [
         "baseline",
@@ -87,10 +90,57 @@ def stage_synthetic_demo_site(
         "mixed_fault",
         "partial_evidence",
     ]
-    scenario_payload = [
-        _scenario_payload(workspace_path, scenario_id) for scenario_id in scenario_ids
-    ]
-    report_specs = {
+    # Build only from known synthetic bytes. A workspace may also hold imports, notes
+    # and user-created reports. None of those are eligible for the public demo.
+    with TemporaryDirectory(prefix="tt-verified-") as tmp:
+        verified = Path(tmp)
+        baseline, base_bundle, base_metrics = _scenario_payload(
+            workspace_path, verified, "baseline"
+        )
+        scenarios = [baseline]
+        for scenario_id in scenario_ids[1:]:
+            view, bundle, metrics = _scenario_payload(workspace_path, verified, scenario_id)
+            pair = compare_metric_collections(
+                base_metrics,
+                metrics,
+                baseline_seed=base_bundle.seed,
+                variation_seed=bundle.seed,
+                clock=_fixed_clock,
+            )
+            view["changes"] = pair.changed_seed_parameters
+            view["warnings"] = pair.warnings
+            view["deltas"] = {
+                metric.metric_key: metric.absolute_delta
+                for metric in pair.comparable_metrics
+                if metric.status is ComparisonStatus.AVAILABLE
+            }
+            scenarios.append(view)
+        reports = _reports(verified, now)
+    pages = {"index.html": _site_document(scenarios).encode("utf-8")}
+    pages.update({name: reports[name].encode("utf-8") for name in sorted(reports)})
+    metadata = current_release_metadata()
+    manifest = SyntheticStaticSiteManifest(
+        generated_at=now,
+        package_version=metadata.version,
+        licence_status=metadata.licence_status,
+        scenarios=scenario_ids,
+        artifacts=[
+            StaticSiteArtifact(path=name, sha256=hashlib.sha256(content).hexdigest())
+            for name, content in pages.items()
+        ],
+        warnings=[
+            "This site contains deterministic synthetic fixtures only.",
+            "It is not live Manchester data or external VEC/SUMO validation.",
+            "The repository licence has not yet been specified.",
+        ],
+    )
+    pages["site-manifest.json"] = (manifest.to_json() + "\n").encode("utf-8")
+    _publish(target, pages, overwrite=overwrite)
+    return manifest
+
+
+def _reports(workspace_path: Path, now: datetime) -> dict[str, str]:
+    return {
         "baseline-report.html": report_to_html(
             build_run_report(workspace_path / "bundles" / "baseline", clock=lambda: now)
         ),
@@ -120,42 +170,44 @@ def stage_synthetic_demo_site(
             )
         ),
     }
-    index = target / "index.html"
-    index.write_text(_site_document(scenario_payload), encoding="utf-8")
-    for filename, content in report_specs.items():
-        (target / filename).write_text(content, encoding="utf-8")
-    metadata = current_release_metadata()
-    artifact_paths = [index, *(target / filename for filename in sorted(report_specs))]
-    manifest = SyntheticStaticSiteManifest(
-        generated_at=now,
-        package_version=metadata.version,
-        licence_status=metadata.licence_status,
-        scenarios=scenario_ids,
-        artifacts=[
-            StaticSiteArtifact(path=path.name, sha256=_sha256(path)) for path in artifact_paths
-        ],
-        warnings=[
-            "This site contains deterministic synthetic fixtures only.",
-            "It is not live Manchester data or external VEC/SUMO validation.",
-            "The repository licence has not yet been specified.",
-        ],
+
+
+def _scenario_payload(
+    workspace: Path, verified: Path, scenario_id: str
+) -> tuple[dict[str, object], BundleValidationResult, MetricCollection]:
+    expected = write_synthetic_bundle(
+        preset_config(scenario_id), verified / "bundles" / scenario_id
     )
-    (target / "site-manifest.json").write_text(manifest.to_json() + "\n", encoding="utf-8")
-    return manifest
-
-
-def _scenario_payload(workspace: Path, scenario_id: str) -> dict[str, object]:
-    bundle = validate_bundle(workspace / "bundles" / scenario_id)
-    if bundle.manifest is None or not bundle.report.may_import:
-        raise ValueError(f"standalone scenario is not accepted: {scenario_id}")
-    if bundle.manifest.environment.name != "synthetic":
-        raise ValueError(f"public demo site accepts synthetic bundles only: {scenario_id}")
-    metrics_path = workspace / "exports" / f"{scenario_id}_metrics.json"
-    diagnostics_path = workspace / "exports" / f"{scenario_id}_diagnostics.json"
-    metrics = MetricCollection.model_validate_json(metrics_path.read_text(encoding="utf-8"))
-    diagnostics = DiagnosticReport.model_validate_json(diagnostics_path.read_text(encoding="utf-8"))
+    source = workspace / "bundles" / scenario_id
+    for item in expected.iterdir():
+        original = source / item.name
+        if not original.is_file() or original.is_symlink() or _sha256(original) != _sha256(item):
+            raise ValueError(f"Expected the built-in synthetic example: {scenario_id}/{item.name}")
+    bundle = validate_bundle(expected)
+    if bundle.manifest is None or not is_demo_scenario(bundle, scenario_id):
+        raise ValueError(f"Public demo requires a valid synthetic bundle: {scenario_id}")
+    metrics = compute_metrics_for_bundle(bundle, clock=_fixed_clock)
+    evidence = build_evidence_pack(bundle, metrics, clock=_fixed_clock)
+    diagnostics = evaluate_rules(evidence, clock=_fixed_clock)
+    exports = workspace / "exports"
+    metric_export = exports / f"{scenario_id}_metrics.json"
+    if json.loads(metric_export.read_bytes()) != metrics.model_dump(mode="json"):
+        raise ValueError(f"Stale or modified {metric_export.name}. Prepare a fresh demo workspace.")
+    diagnostic_export = exports / f"{scenario_id}_diagnostics.json"
+    saved = DiagnosticReport.model_validate_json(diagnostic_export.read_bytes())
+    # Evidence fingerprints include the original local path. Compare the bundle hash and
+    # the displayed diagnostic fields so moving a workspace does not invalidate the demo.
+    if (
+        not saved.synthetic
+        or saved.provenance.get("source_bundle_fingerprint") != bundle.fingerprint
+        or saved.triggered_rule_ids != diagnostics.triggered_rule_ids
+        or saved.insufficient_rule_ids != diagnostics.insufficient_rule_ids
+    ):
+        raise ValueError(f"Stale or modified {diagnostic_export.name}. Prepare a fresh demo.")
     selected_keys = [
         "task.generated.count",
+        "task.completed.count",
+        "task.latency.p95_ms",
         "task.completion.rate",
         "task.incomplete.rate",
         "task.offload.rate",
@@ -182,9 +234,10 @@ def _scenario_payload(workspace: Path, scenario_id: str) -> dict[str, object]:
                 "reasons": [reason.value for reason in metric.reason_codes],
             }
         )
-    return {
+    payload: dict[str, object] = {
         "scenario_id": scenario_id,
-        "name": bundle.seed.name if bundle.seed is not None else scenario_id,
+        "name": EXAMPLE_TITLES.get(scenario_id, "Baseline"),
+        "traces": {key: trace_samples(bundle.canonical, key) for key in SIGNALS},
         "run_id": bundle.manifest.run.run_id,
         "algorithm": bundle.manifest.run.algorithm,
         "random_seed": bundle.manifest.run.random_seed,
@@ -194,101 +247,55 @@ def _scenario_payload(workspace: Path, scenario_id: str) -> dict[str, object]:
         "triggered_rules": diagnostics.triggered_rule_ids,
         "insufficient_rules": diagnostics.insufficient_rule_ids,
     }
+    return payload, bundle, metrics
 
 
 def _site_document(scenarios: list[dict[str, object]]) -> str:
     payload = (
-        json.dumps({"scenarios": scenarios}, sort_keys=True, separators=(",", ":"), allow_nan=False)
+        json.dumps(
+            {"scenarios": scenarios, "signals": SIGNALS},
+            sort_keys=True,
+            separators=(",", ":"),
+            allow_nan=False,
+        )
         .replace("&", "\\u0026")
         .replace("<", "\\u003c")
         .replace(">", "\\u003e")
     )
-    return f"""<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>TrafficTwin Standalone Research Demo</title>
-  <style>
-    :root {{ color-scheme:light; --ink:#18211d; --muted:#57635e; --line:#d7ddda;
-      --paper:#f6f8f7; --panel:#fff; --accent:#176b55; --warning:#fff7df; }}
-    * {{ box-sizing:border-box; }} body {{ margin:0; color:var(--ink); background:var(--paper);
-      font:15px/1.5 system-ui,sans-serif; }} header {{ background:#153c32; color:#fff;
-      padding:24px max(20px,calc((100% - 1120px)/2)); }} header h1 {{ margin:0; font-size:28px; }}
-    main {{ max-width:1120px; margin:auto; padding:24px; }} .notice {{ border-left:4px solid #d09a1c;
-      background:var(--warning); padding:12px 16px; }} .toolbar {{ display:grid;
-      grid-template-columns:minmax(240px,420px) 1fr; gap:16px; align-items:end; margin:24px 0; }}
-    label {{ font-weight:650; }} select {{ display:block; width:100%; margin-top:6px; padding:10px;
-      border:1px solid var(--line); background:#fff; }} .metadata {{ color:var(--muted);
-      overflow-wrap:anywhere; }} .metrics {{ display:grid; grid-template-columns:repeat(auto-fit,
-      minmax(210px,1fr)); gap:1px; border:1px solid var(--line); background:var(--line); }}
-    .metric {{ min-height:118px; padding:14px; background:var(--panel); }} .metric .key {{ color:var(--muted);
-      overflow-wrap:anywhere; }} .metric .value {{ margin-top:8px; font-size:24px; font-weight:700; }}
-    .tag {{ display:inline-block; border:1px solid currentColor; padding:2px 7px; font-size:12px; }}
-    .links {{ display:flex; flex-wrap:wrap; gap:10px; }} .links a {{ color:var(--accent); }}
-    h2 {{ margin-top:30px; font-size:20px; }} @media(max-width:700px) {{ .toolbar {{ grid-template-columns:1fr; }} }}
-  </style>
-</head>
-<body>
-<header><h1>TrafficTwin</h1><div>Standalone synthetic research demonstration</div></header>
-<main>
-  <p class="notice"><strong>Synthetic-only demonstration.</strong> Values come from deterministic
-  repository fixtures. This is not live Manchester data, Randy/VEC output, SUMO validation, or a
-  calibrated traffic model.</p>
-  <div class="toolbar"><label>Scenario<select id="scenario"></select></label>
-    <div class="metadata" id="context"></div></div>
-  <h2>Existing deterministic metrics</h2><div class="metrics" id="metrics"></div>
-  <h2>Existing diagnostic-rule status</h2><div id="diagnostics"></div>
-  <h2>Research reports</h2><div class="links">
-    <a href="baseline-report.html">Baseline report</a>
-    <a href="stressed-report.html">Stressed full report</a>
-    <a href="comparison.html">Baseline comparison</a>
-    <a href="under-offloading-diagnostics.html">R1 demonstration</a>
-    <a href="infrastructure-bottleneck-diagnostics.html">R2 demonstration</a>
-  </div>
-  <p class="metadata">The interactive Streamlit application requires a Python host and cannot run
-  as a Netlify static site. Licence not yet specified.</p>
-</main>
-<script id="site-data" type="application/json">{payload}</script>
-<script>
-  const data=JSON.parse(document.getElementById('site-data').textContent);
-  const select=document.getElementById('scenario');
-  data.scenarios.forEach((item,index)=>select.add(new Option(item.name,item.scenario_id,index===0,index===0)));
-  const fmt=(value,unit)=>value===null?'Unavailable':
-    `${{typeof value==='number'?value.toLocaleString(undefined,{{maximumFractionDigits:6}}):value}} ${{unit==='ratio'||unit==='count'?'':unit}}`;
-  function render() {{ const item=data.scenarios.find(x=>x.scenario_id===select.value);
-    document.getElementById('context').textContent=`Run ${{item.run_id}} · ${{item.algorithm}} · seed ${{item.random_seed}} · fingerprint ${{item.fingerprint}}`;
-    const metrics=document.getElementById('metrics'); metrics.replaceChildren(); item.metrics.forEach(metric=>{{
-      const node=document.createElement('div'); node.className='metric';
-      const key=document.createElement('div'); key.className='key'; key.textContent=metric.key;
-      const value=document.createElement('div'); value.className='value'; value.textContent=fmt(metric.value,metric.unit);
-      const status=document.createElement('span'); status.className='tag'; status.textContent=metric.status.toUpperCase();
-      node.append(key,value,status); if(metric.reasons.length){{const reason=document.createElement('div');
-      reason.className='metadata'; reason.textContent=metric.reasons.join(', '); node.append(reason);}} metrics.append(node); }});
-    document.getElementById('diagnostics').textContent=`Triggered: ${{item.triggered_rules.join(', ')||'none'}} · Insufficient: ${{item.insufficient_rules.join(', ')||'none'}}`;
-  }} select.addEventListener('change',render); render();
-</script>
-</body>
-</html>
-"""
+    template = Path(__file__).with_name("demo.html").read_text(encoding="utf-8")
+    return (
+        template.replace(
+            "__TRAFFICTWIN_STYLES__", Path(__file__).with_name("demo.css").read_text("utf-8")
+        )
+        .replace("__TRAFFICTWIN_SCRIPT__", Path(__file__).with_name("demo.js").read_text("utf-8"))
+        .replace("__TRAFFICTWIN_DATA__", payload)
+    )
 
 
-def _prepare_target(path: Path, *, overwrite: bool) -> None:
+def _publish(path: Path, pages: dict[str, bytes], *, overwrite: bool) -> None:
+    """Validate the site before writing. Never clear or follow unrelated files."""
+
+    if path.is_symlink():
+        raise PermissionError("refusing to replace a symbolic link")
     if path.exists() and any(path.iterdir()):
         if not overwrite:
             raise FileExistsError(f"static-site directory is not empty: {path}")
         marker = path / "site-manifest.json"
-        if not marker.exists():
+        if not marker.is_file() or marker.is_symlink():
             raise PermissionError("refusing to replace an unmarked directory")
         raw = json.loads(marker.read_text(encoding="utf-8"))
-        if raw.get("site_type") != SITE_MARKER:
+        if not isinstance(raw, dict) or raw.get("site_type") != SITE_MARKER:
             raise PermissionError("refusing to replace a non-TrafficTwin static site")
         for child in path.iterdir():
-            if child.is_dir():
-                shutil.rmtree(child)
-            else:
-                child.unlink()
+            if child.name not in pages or child.is_symlink() or not child.is_file():
+                raise PermissionError(f"unexpected file in static-site directory: {child.name}")
     path.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=path) as tmp:
+        for name, content in pages.items():
+            (Path(tmp) / name).write_bytes(content)
+        # Each file is replaced atomically. The new manifest is published last.
+        for name in pages:
+            (Path(tmp) / name).replace(path / name)
 
 
 def _sha256(path: Path) -> str:

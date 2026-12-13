@@ -41,7 +41,7 @@ _H1_OVERRIDES = {
     "compare": "What-if Compare",
     "diagnostics": "Evidence & Diagnostic Hypotheses",
     "home": "Model a traffic scenario. Run or import it. Compare the evidence.",
-    "replay": "Operations View",
+    "replay": "Traffic replay",
 }
 AUDIT_ROUTES: tuple[AuditRoute, ...] = tuple(
     [
@@ -162,7 +162,7 @@ def _start_streamlit(port: int, theme: AuditTheme) -> subprocess.Popen[str]:
     command = [
         str(Path(".venv/bin/streamlit").resolve()),
         "run",
-        "src/traffictwin/ui/app.py",
+        "src/traffictwin/ui/workbench/app.py",
         "--server.headless=true",
         f"--server.port={port}",
         "--browser.gatherUsageStats=false",
@@ -214,40 +214,15 @@ def _capture(
                 viewport = VIEWPORTS[viewport_name]
                 page = browser.new_page(viewport=viewport)
                 try:
-                    page.goto(base_url, wait_until="domcontentloaded", timeout=timeout_ms)
-                    page.locator('[data-testid="stMain"] h1').first.wait_for(
-                        state="visible", timeout=timeout_ms
-                    )
+                    # The compact sidebar pins common destinations. Exercise every
+                    # registered URL directly, including directory-only tools.
                     for route in routes:
-                        previous_h1 = page.locator('[data-testid="stMain"] h1').first.text_content()
-                        _open_navigation(page, timeout_ms)
-                        route_link = page.locator(
-                            f'[data-testid="stSidebar"] a[href$="/{route.url_path}"]'
-                        )
-                        route_link.wait_for(state="visible", timeout=timeout_ms)
-                        route_link.click()
                         target = urljoin(base_url.rstrip("/") + "/", route.url_path)
+                        page.goto(target, wait_until="domcontentloaded", timeout=timeout_ms)
                         page.wait_for_url(target, timeout=timeout_ms)
-                        main = page.locator('[data-testid="stMain"]')
-                        main.wait_for(state="visible", timeout=timeout_ms)
                         page.locator('[data-testid="stMain"] h1').first.wait_for(
                             state="visible", timeout=timeout_ms
                         )
-                        if route.expected_h1 != previous_h1:
-                            page.wait_for_function(
-                                """(previous) => {
-                                  const heading = document.querySelector(
-                                    '[data-testid="stMain"] h1'
-                                  );
-                                  const exception = document.querySelector(
-                                    '[data-testid="stException"]'
-                                  );
-                                  return Boolean(exception) ||
-                                    (heading?.textContent?.trim() || '') !== previous;
-                                }""",
-                                arg=previous_h1 or "",
-                                timeout=timeout_ms,
-                            )
                         page.wait_for_timeout(350)
                         page.screenshot(
                             path=output / f"{theme}-{viewport_name}-{_slug(route.title)}.png",
@@ -267,21 +242,6 @@ def _capture(
         finally:
             browser.close()
     return snapshots
-
-
-def _open_navigation(page: Page, timeout_ms: int) -> None:
-    """Expose all native st.navigation links without relying on legacy widgets."""
-
-    sidebar = page.locator('[data-testid="stSidebar"]')
-    if not sidebar.is_visible():
-        expand = page.locator('[data-testid="stExpandSidebarButton"]')
-        expand.wait_for(state="visible", timeout=timeout_ms)
-        expand.click()
-        sidebar.wait_for(state="visible", timeout=timeout_ms)
-    more = sidebar.locator('[data-testid="stSidebarNavViewButton"]')
-    more_text = more.text_content() if more.count() and more.is_visible() else None
-    if more_text is not None and "more" in more_text:
-        more.click()
 
 
 def _snapshot(
@@ -338,9 +298,12 @@ def _snapshot(
         print(
             f"unnamed_interactives[{theme}/{viewport_name}/{route.title}]: {unnamed_interactives}"
         )
+    expected_h1 = route.expected_h1
+    if route.url_path == "home" and page.locator(".st-key-tt_preview").count():
+        expected_h1 = "Scenario workbench"
     return AccessibilitySnapshot(
         page_name=f"{route.title} [{theme}/{viewport_name}]",
-        expected_h1=route.expected_h1,
+        expected_h1=expected_h1,
         url_path=route.url_path,
         viewport=viewport_name,
         viewport_width=viewport["width"],

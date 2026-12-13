@@ -15,6 +15,17 @@ conditional on request-specific preflight and a locally installed SUMO 1.27.x bi
 the declared XML contract, not scenario realism, Manchester validity, or compatibility with
 Randy's private VEC pipeline.
 
+## Try the included files
+
+Open **Import SUMO** in the [app](../demo_quickstart.md). The [synthetic square example](../../src/traffictwin/resources/examples/sumo/README.md) is installed with TrafficTwin. In a checkout you can also validate it from the terminal.
+
+```bash
+uv run --locked traffictwin integration sumo validate src/traffictwin/resources/examples/sumo
+uv run --locked traffictwin integration sumo metrics src/traffictwin/resources/examples/sumo
+```
+
+Expect 142 observations. Of these, 127 vehicles departed, 41 completed a trip and 15 never departed. Inspect incomplete trips before interpreting journey times. The 1,800 network summary rows have their own time axis.
+
 ## Supported Contract
 
 Adapter version `1.0` is validated for SUMO `1.27.x`.
@@ -108,7 +119,7 @@ Open `SUMO Output Import`, enter the result-directory and registry paths, then i
 - downsampled presentation of the complete typed summary sequence;
 - deterministic canonical trip metrics.
 
-`Import SUMO Results` becomes effective only for an accepted result. No page control starts SUMO.
+`Import SUMO Results` becomes effective only for an accepted result. The separate **Run the controlled SUMO example** panel requires a supported executable, a fresh directory and confirmation.
 
 ## Public Acceptance Fixture
 

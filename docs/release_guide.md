@@ -19,13 +19,15 @@ any operational or scientific claim.
 ## Pre-Release Checks
 
 ```bash
-.venv/bin/ruff format .
+.venv/bin/ruff format --check .
 .venv/bin/ruff check .
 .venv/bin/mypy
-.venv/bin/python -m pytest
+.venv/bin/python scripts/verify_research_archives.py
+.venv/bin/python scripts/build_example_archive.py --check
+.venv/bin/python examples/first_comparison.py
 .venv/bin/python -m pytest --cov=traffictwin --cov-report=term-missing
 .venv/bin/traffictwin doctor --format text
-.venv/bin/traffictwin demo initialise .release-demo --force
+.venv/bin/traffictwin demo initialise .release-demo
 .venv/bin/traffictwin synthetic verify .release-demo
 .venv/bin/traffictwin report full .release-demo/bundles/stressed_demand \
   --comparison-baseline .release-demo/bundles/baseline \
@@ -40,7 +42,7 @@ uv lock --check
 Install build tooling through the development extra:
 
 ```bash
-python -m pip install -e ".[dev]"
+python -m pip install -e ".[dev,vec-runner]"
 python -m build
 ```
 
@@ -49,7 +51,7 @@ This should create `dist/*.whl` and `dist/*.tar.gz`.
 The committed `uv.lock` pins the complete dependency graph. Recreate a development environment with:
 
 ```bash
-uv sync --extra dev --extra tos
+uv sync --locked --extra dev --extra vec-runner
 ```
 
 ## Clean Installation Smoke
@@ -57,9 +59,10 @@ uv sync --extra dev --extra tos
 Use a temporary virtual environment:
 
 ```bash
-python3.12 -m venv /tmp/tt-wheel-test
-/tmp/tt-wheel-test/bin/python -m pip install dist/traffictwin-0.7.0-py3-none-any.whl
-/tmp/tt-wheel-test/bin/traffictwin synthetic presets
+TEST_ENV="$(mktemp -d)"
+python3.12 -m venv "$TEST_ENV"
+"$TEST_ENV/bin/python" -m pip install dist/traffictwin-0.7.0-py3-none-any.whl
+"$TEST_ENV/bin/python" scripts/check_installed_app.py --all-pages
 ```
 
 ## Git Tag Instructions

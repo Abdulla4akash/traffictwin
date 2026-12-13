@@ -84,7 +84,7 @@ from traffictwin.ui.manchester_operations import (
     visible_layer_ids,
     webtris_chart_rows,
 )
-from traffictwin.ui.navigation import activate_page, render_page_header
+from traffictwin.ui.navigation import activate_page, render_page_header, switch_to_script
 from traffictwin.ui.services import ServiceError
 from traffictwin.ui.state import UiConfig
 from traffictwin.ui.tos_context import active_tos_package
@@ -139,55 +139,44 @@ def render(config: UiConfig) -> None:
 
 
 def _render_landing(config: UiConfig) -> None:
-    st.caption("Choose how you want to explore TrafficTwin.")
-
-    with st.container(border=True):
-        st.markdown("**▶ Synthetic Demo**")
-        badge_row(["SYNTHETIC"])
-        st.caption(
-            "Deterministic, reproducible scenario demonstration. Works "
-            "offline and always produces the same evidence."
-        )
-        if st.button(
-            "Start Synthetic Demo",
-            key="guided_demo_mode_synthetic",
-            type="primary",
-            width="stretch",
-            icon=":material/play_arrow:",
-        ):
-            begin_tour(GuidedDemoMode.SYNTHETIC)
-            st.rerun()
-
-    with st.container(border=True):
-        st.markdown("**🔴 Live Bus Demo**")
-        badge_row(["LIVE BODS"])
-        st.caption(
-            "Current BODS bus-position evidence from the verified Manchester "
-            "workspace. Requires a configured BODS source."
-        )
-        if st.button(
-            "Start Live Bus Demo",
-            key="guided_demo_mode_live_bods",
-            type="primary",
-            width="stretch",
-            icon=":material/directions_bus:",
-        ):
-            begin_tour(GuidedDemoMode.LIVE_BODS)
-            st.rerun()
-
-    with st.container(border=True):
-        st.markdown("**🕘 Historical Demo**")
-        badge_row(["HISTORICAL"])
-        st.caption("Replay accepted historical Manchester evidence and inspect its provenance.")
-        if st.button(
-            "Start Historical Demo",
-            key="guided_demo_mode_historical",
-            type="primary",
-            width="stretch",
-            icon=":material/history:",
-        ):
-            begin_tour(GuidedDemoMode.HISTORICAL)
-            st.rerun()
+    st.caption("Start with local examples, or use a configured Manchester workspace.")
+    modes = (
+        (
+            GuidedDemoMode.SYNTHETIC,
+            "Synthetic Demo",
+            "synthetic",
+            "play_arrow",
+            "Compare a baseline and a stressed scenario with reproducible offline examples.",
+        ),
+        (
+            GuidedDemoMode.LIVE_BODS,
+            "Live Bus Demo",
+            "live_bods",
+            "directions_bus",
+            "Inspect bus positions in a verified Manchester workspace with BODS configured.",
+        ),
+        (
+            GuidedDemoMode.HISTORICAL,
+            "Historical Demo",
+            "historical",
+            "history",
+            "Replay accepted historical Manchester records and trace their sources.",
+        ),
+    )
+    columns = st.columns(3, border=True)
+    for column, (mode, title, key, icon, details) in zip(columns, modes, strict=True):
+        with column:
+            st.markdown(f"**{title}**")
+            st.caption(details)
+            if st.button(
+                f"Start {title}",
+                key=f"guided_demo_mode_{key}",
+                type="primary" if mode is GuidedDemoMode.SYNTHETIC else "secondary",
+                width="stretch",
+                icon=f":material/{icon}:",
+            ):
+                begin_tour(mode)
+                st.rerun()
 
     st.divider()
     section_header(
@@ -465,12 +454,12 @@ def _render_exit_only_control() -> None:
 
 def _open_source_health_button(key: str) -> None:
     if st.button("Open Source Health", key=key):
-        st.switch_page("app_pages/source_health.py")
+        switch_to_script("app_pages/source_health.py")
 
 
 def _open_manchester_button(key: str) -> None:
     if st.button("Open Manchester Operations", key=key):
-        st.switch_page("app_pages/manchester.py")
+        switch_to_script("app_pages/manchester.py")
 
 
 # ---------------------------------------------------------------------------

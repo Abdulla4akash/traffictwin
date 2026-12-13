@@ -40,7 +40,7 @@ from traffictwin.ui.components.cards import fingerprint_summary, section_header
 from traffictwin.ui.components.unavailable import render_unavailable_panel
 from traffictwin.ui.consequence_cache import session_validate_bundle
 from traffictwin.ui.labels import UiPage
-from traffictwin.ui.navigation import navigation_button
+from traffictwin.ui.navigation import navigation_button, switch_to_script
 from traffictwin.ui.state import UiConfig
 from traffictwin.ui.whatif_controls import DEFAULT_WHATIF_WIDGET_VALUES
 
@@ -334,14 +334,14 @@ def _render_actions() -> None:
     columns = st.columns(4)
     with columns[0]:
         if st.button("Open Analyst", key="whatif_challenge_open_analyst", width="stretch"):
-            st.switch_page("app_pages/analyst.py")
+            switch_to_script("app_pages/analyst.py")
     with columns[1]:
         if st.button(
             "Open Next Investigation",
             key="whatif_challenge_open_next",
             width="stretch",
         ):
-            st.switch_page("app_pages/next_investigation.py")
+            switch_to_script("app_pages/next_investigation.py")
     with columns[2]:
         navigation_button(
             st.button,

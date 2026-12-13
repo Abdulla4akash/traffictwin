@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="Explore five synthetic changes to a traffic and edge-computing scenario. Compare measurements, inspect inputs and open the reports offline.">
+  <title>TrafficTwin · Scenario explorer</title>
+  <style>__TRAFFICTWIN_STYLES__</style>
+</head>
+<body>
+<a href="#workspace" class="skip">Skip to comparison</a>
+<header>
+  <div class="wrap bar">
+    <div class="wordmark">
+      <svg width="34" height="34" viewBox="0 0 36 36" aria-hidden="true">
+        <rect width="36" height="36" rx="9" fill="#12685f"/>
+        <path d="M5 10H17Q23 10 23 16V30M31 10H28Q14 10 14 23V30" fill="none" stroke="#aaf4df" stroke-width="3.5"/>
+        <circle cx="23" cy="10" r="4" fill="#ffcd74" stroke="#12685f" stroke-width="2"/>
+      </svg>
+      TrafficTwin
+    </div>
+    <span class="scope">Synthetic-only demonstration</span>
+    <nav aria-label="On this page"><a href="#evidence">Data</a><a href="#reports">Reports ↓</a></nav>
+  </div>
+</header>
+<main id="workspace" class="wrap">
+  <div class="hero">
+    <div>
+      <h1>Compare scenarios</h1>
+      <p>Explore how traffic and computing tasks differ from the baseline.</p>
+    </div>
+    <label class="select">Variation<select id="scenario"></select></label>
+  </div>
+  <noscript><p>Enable JavaScript to select scenarios, or <a href="comparison.html">open the comparison report</a>.</p></noscript>
+  <div id="metrics" aria-live="polite" aria-atomic="true"></div>
+  <p id="warning" hidden></p>
+  <div class="panels">
+    <section class="panel trace">
+      <h2>Run traces</h2>
+      <fieldset id="signals"><legend class="sr">Choose a measurement</legend></fieldset>
+      <div class="legend"><span>Baseline</span><span id="series-name"></span></div>
+      <div id="trace-body">
+        <p class="caption" id="axis"></p>
+        <div id="chart"></div>
+        <label class="scrub">
+          <span class="sr">Selected time sample</span>
+          <input type="range" min="0" max="10" step="1" value="0" id="sample">
+        </label>
+        <output id="reading" for="sample"></output>
+      </div>
+      <p id="missing" hidden></p>
+    </section>
+    <section class="panel about">
+      <h2>What changed</h2>
+      <p id="intro"></p>
+      <dl id="inputs"></dl>
+      <p class="caption">Several inputs can change at once. Differences between runs do not establish cause.</p>
+      <a href="#evidence" id="see-all">Inspect all changes ↓</a>
+    </section>
+  </div>
+  <p class="explain">Each roadside unit (RSU) handles computing tasks. P95 is the 95th percentile. Changes are variation minus baseline. “pp” means percentage points.</p>
+  <section class="panel" id="evidence">
+    <h2>Data and provenance</h2>
+    <details>
+      <summary>Measurements and units</summary>
+      <div class="scroll" tabindex="0" role="region" aria-label="Metric values">
+        <table><thead><tr><th>Metric</th><th>Baseline</th><th>Variation</th><th>Change</th></tr></thead><tbody id="data"></tbody></table>
+      </div>
+    </details>
+    <details id="all-inputs">
+      <summary>Changed inputs</summary>
+      <div class="scroll" tabindex="0" role="region" aria-label="Scenario inputs">
+        <table><thead><tr><th>Input</th><th>Baseline</th><th>Variation</th></tr></thead><tbody id="all-changes"></tbody></table>
+      </div>
+    </details>
+    <details>
+      <summary>Run identities and diagnostic rules</summary>
+      <p>Rules flag patterns for investigation. Insufficient evidence is distinct from a rule that did not trigger.</p>
+      <div class="scroll" tabindex="0" role="region" aria-label="Run metadata">
+        <table><thead><tr><th>Field</th><th>Baseline</th><th>Variation</th></tr></thead><tbody id="sources"></tbody></table>
+      </div>
+    </details>
+  </section>
+  <section class="panel" id="reports">
+    <h2>Report library</h2>
+    <p>These five reports cover the runs named below. The scenario selector only changes the comparison above.</p>
+    <div class="links">
+      <a href="comparison.html">Baseline vs. stressed demand</a>
+      <a href="baseline-report.html">Baseline run</a>
+      <a href="stressed-report.html">Stressed demand</a>
+      <a href="under-offloading-diagnostics.html">Under-offloading diagnostics</a>
+      <a href="infrastructure-bottleneck-diagnostics.html">Bottleneck diagnostics</a>
+    </div>
+  </section>
+</main>
+<footer class="wrap">
+  <p>TrafficTwin · Precomputed synthetic data for software demonstration only. No live feeds or external simulator runs.</p>
+  <a href="site-manifest.json">File checksums</a>
+</footer>
+<script type="application/json" id="payload">__TRAFFICTWIN_DATA__</script>
+<script>__TRAFFICTWIN_SCRIPT__</script>
+</body>
+</html>

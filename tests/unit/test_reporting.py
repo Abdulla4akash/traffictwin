@@ -83,6 +83,18 @@ def test_comparison_report_uses_existing_delta_output(tmp_path: Path) -> None:
     assert "task.completion.rate" in markdown
     assert "Direction" not in markdown
     assert "direction=" in markdown
+    assert "`demand.multiplier`: `1.0` -> `1.65`" in markdown
+    assert "`None` -> `None`" not in markdown
+    html = report_to_html(report)
+    assert "<caption>Run comparison</caption>" in html
+    assert "93.9%" in html and "22.2%" in html and "-71.72 pp" in html
+    assert "3 tasks" in html and "+1 task" in html
+    assert "unit=`ms`" in markdown
+    assert '<nav aria-label="Report sections">' in html
+    assert "<code>1.0</code> -&gt; <code>1.65</code>" in html
+    assert 'href="#section-1"' in html and 'id="section-1"' in html
+    assert "https://" not in html and "<script" not in html
+    assert report_to_html(report) == html
 
 
 def test_report_html_escapes_text(tmp_path: Path) -> None:

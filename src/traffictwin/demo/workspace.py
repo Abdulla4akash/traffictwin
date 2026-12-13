@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import shutil
-from contextlib import suppress
+import sqlite3
+from contextlib import closing, suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -95,6 +96,7 @@ from traffictwin.synthetic.experiments import (
 from traffictwin.synthetic.generator import generate_run_data
 from traffictwin.synthetic.scenarios import default_workspace_configs, preset_config
 
+DEFAULT_DEMO_WORKSPACE_PATH = Path(".traffictwin-demo")
 WORKSPACE_SCHEMA_VERSION = "1.0"
 WORKSPACE_KIND = "traffictwin_standalone_demo"
 
@@ -127,8 +129,10 @@ class WorkspaceStatus:
     messages: list[str]
 
 
-def initialise_workspace(path: str | Path, *, force: bool = False) -> WorkspaceInitialiseResult:
-    """Create a deterministic standalone demo workspace."""
+def initialise_workspace(
+    path: str | Path, *, force: bool = False, starter: bool = False
+) -> WorkspaceInitialiseResult:
+    """Create a deterministic demo. The starter omits the multi-policy studies."""
 
     workspace = Path(path)
     _ensure_safe_workspace_path(workspace)
@@ -142,7 +146,7 @@ def initialise_workspace(path: str | Path, *, force: bool = False) -> WorkspaceI
     registry_path = workspace / "registry.sqlite"
     registry = Registry(registry_path)
     registry.initialize()
-    _register_experiments(registry)
+    _register_experiments(registry, starter=starter)
 
     bundle_paths: list[Path] = []
     for config in default_workspace_configs():
@@ -156,6 +160,60 @@ def initialise_workspace(path: str | Path, *, force: bool = False) -> WorkspaceI
             (bundle_path / "seed.yaml").read_text(encoding="utf-8"),
             encoding="utf-8",
         )
+
+    if starter:
+        imported_count = _import_demo_bundles(workspace, registry, bundle_paths)
+        if imported_count != len(bundle_paths):
+            raise ValueError("Some starter runs could not be registered. Choose a new directory.")
+    else:
+        imported_count = _prepare_full_demo(workspace, registry, bundle_paths)
+    _write_comparison_outputs(workspace)
+    report_count = _write_report_outputs(workspace)
+    manifest_path = _write_workspace_manifest(workspace, bundle_paths, starter=starter)
+    return WorkspaceInitialiseResult(
+        path=workspace,
+        registry_path=registry_path,
+        bundle_count=len(bundle_paths),
+        imported_run_count=imported_count,
+        report_count=report_count,
+        manifest_path=manifest_path,
+    )
+
+
+def _import_demo_bundles(workspace: Path, registry: Registry, bundle_paths: list[Path]) -> int:
+    """Use the same validation, metric and provenance pipeline for both demo sizes."""
+
+    registry_path = workspace / "registry.sqlite"
+    imported_count = 0
+    for bundle_path in bundle_paths:
+        result = validate_bundle(bundle_path)
+        if result.seed is not None:
+            with suppress(DuplicateIdentifierError):
+                registry.add_seed(result.seed)
+        if result.report.may_import:
+            try:
+                import_result = import_bundle(bundle_path, registry_path)
+            except RegistryConflictError:
+                import_result = None
+            if import_result is not None and (import_result.created or import_result.idempotent):
+                imported_count += 1
+            metrics = compute_metrics_for_bundle(result, clock=_fixed_clock)
+            evidence = build_evidence_pack(result, metrics, clock=_fixed_clock)
+            diagnostics = evaluate_rules(evidence, clock=_fixed_clock)
+            _store_pipeline_outputs(
+                workspace,
+                bundle_path,
+                metrics,
+                evidence,
+                diagnostics,
+                registry,
+            )
+
+    return imported_count
+
+
+def _prepare_full_demo(workspace: Path, registry: Registry, bundle_paths: list[Path]) -> int:
+    """Add the historical multi-policy fixtures and their study outputs."""
 
     r3_paths = generate_trivial_multi_algorithm_experiment(
         workspace / "bundles" / "trivial_multi_algorithm",
@@ -183,33 +241,7 @@ def initialise_workspace(path: str | Path, *, force: bool = False) -> WorkspaceI
             encoding="utf-8",
         )
 
-    imported_count = 0
-    report_count = 0
-    for bundle_path in bundle_paths:
-        result = validate_bundle(bundle_path)
-        if result.seed is not None:
-            with suppress(DuplicateIdentifierError):
-                registry.add_seed(result.seed)
-        if result.report.may_import:
-            try:
-                import_result = import_bundle(bundle_path, registry_path)
-            except RegistryConflictError:
-                import_result = None
-            if import_result is not None and (import_result.created or import_result.idempotent):
-                imported_count += 1
-            metrics = compute_metrics_for_bundle(result, clock=_fixed_clock)
-            evidence = build_evidence_pack(result, metrics, clock=_fixed_clock)
-            diagnostics = evaluate_rules(evidence, clock=_fixed_clock)
-            _store_pipeline_outputs(
-                workspace,
-                bundle_path,
-                metrics,
-                evidence,
-                diagnostics,
-                registry,
-            )
-            report_count += 3
-
+    imported_count = _import_demo_bundles(workspace, registry, bundle_paths)
     r3_pack = build_r3_evidence_pack_from_bundles(r3_paths, clock=_fixed_clock)
     r3_report = evaluate_rules(r3_pack, clock=_fixed_clock)
     registry.store_experiment_evidence_pack(
@@ -315,19 +347,8 @@ def initialise_workspace(path: str | Path, *, force: bool = False) -> WorkspaceI
         portfolio_study.to_json(),
         encoding="utf-8",
     )
-    report_count += 4
 
-    _write_comparison_outputs(workspace)
-    report_count += _write_report_outputs(workspace)
-    manifest_path = _write_workspace_manifest(workspace, bundle_paths)
-    return WorkspaceInitialiseResult(
-        path=workspace,
-        registry_path=registry_path,
-        bundle_count=len(bundle_paths),
-        imported_run_count=imported_count,
-        report_count=report_count,
-        manifest_path=manifest_path,
-    )
+    return imported_count
 
 
 def reset_workspace(path: str | Path, *, yes: bool = False) -> WorkspaceInitialiseResult:
@@ -337,9 +358,9 @@ def reset_workspace(path: str | Path, *, yes: bool = False) -> WorkspaceInitiali
     if not yes:
         msg = "reset requires explicit confirmation"
         raise PermissionError(msg)
-    _require_workspace_marker(workspace)
-    _reset_existing_workspace(workspace)
-    return initialise_workspace(workspace, force=True)
+    _ensure_safe_workspace_path(workspace)
+    manifest = _read_workspace_manifest(workspace)
+    return initialise_workspace(workspace, force=True, starter=manifest.get("profile") == "starter")
 
 
 def workspace_status(path: str | Path) -> WorkspaceStatus:
@@ -354,26 +375,47 @@ def workspace_status(path: str | Path) -> WorkspaceStatus:
     report_count = 0
     diagnostics_status = "missing"
     imported_run_count = 0
-    if workspace.exists():
+    if not workspace.exists():
+        messages.append("workspace does not exist")
+    else:
         try:
             manifest = _read_workspace_manifest(workspace)
-            valid = True
-            scenarios = manifest.get("scenarios", [])
+            scenarios = manifest["scenarios"]
             comparisons = manifest.get("comparisons", [])
             scenario_count = len(scenarios) if isinstance(scenarios, list) else 0
             comparison_count = len(comparisons) if isinstance(comparisons, list) else 0
-            diagnostics_status = "prepared" if (workspace / "exports").exists() else "missing"
+            diagnostics_status = "prepared" if (workspace / "exports").is_dir() else "missing"
+            reports = workspace / "reports"
+            if reports.is_dir() and not reports.is_symlink():
+                report_count = sum(
+                    1
+                    for entry in reports.iterdir()
+                    if entry.is_file()
+                    and not entry.is_symlink()
+                    and entry.suffix.lower() in {".md", ".html", ".pdf", ".json", ".tex", ".svg"}
+                )
+            if registry_path.is_symlink():
+                messages.append("registry.sqlite must be a local file")
+            elif not registry_path.is_file():
+                messages.append("registry.sqlite is missing")
+            else:
+                # Registry.inspect() also initializes/migrates the file. A status
+                # probe must leave both demo and unrelated databases untouched.
+                uri = registry_path.resolve().as_uri() + "?mode=ro"
+                with closing(sqlite3.connect(uri, uri=True)) as connection:
+                    imported_run_count = int(
+                        connection.execute("SELECT COUNT(*) FROM runs").fetchone()[0]
+                    )
+                if imported_run_count < scenario_count:
+                    messages.append("Some demo runs are missing from registry.sqlite")
+            for name in ("baseline", "stressed_demand"):
+                if not (workspace / "bundles" / name / "manifest.yaml").is_file():
+                    messages.append(f"Missing {name} example")
+            valid = not messages
         except (OSError, ValueError) as exc:
             messages.append(str(exc))
-        report_count = (
-            len(list((workspace / "reports").glob("*"))) if (workspace / "reports").exists() else 0
-        )
-        if registry_path.exists():
-            imported_run_count = Registry(registry_path).inspect().run_count
-        else:
-            messages.append("registry.sqlite is missing")
-    else:
-        messages.append("workspace does not exist")
+        except sqlite3.Error:
+            messages.append("Cannot read the demo registry.sqlite")
     return WorkspaceStatus(
         path=workspace,
         exists=workspace.exists(),
@@ -541,7 +583,7 @@ def _write_synthetic_power_demo(workspace: Path) -> None:
     )
 
 
-def _register_experiments(registry: Registry) -> None:
+def _register_experiments(registry: Registry, *, starter: bool = False) -> None:
     for experiment in (
         Experiment(
             experiment_id="exp-standalone-demo",
@@ -618,6 +660,9 @@ def _register_experiments(registry: Registry) -> None:
     ):
         with suppress(DuplicateIdentifierError):
             registry.add_experiment(experiment)
+        if starter:
+            # Only the single-run demo experiment has been prepared in this workspace.
+            return
 
 
 def _store_pipeline_outputs(
@@ -789,7 +834,7 @@ def _write_report_outputs(workspace: Path) -> int:
     return len(reports)
 
 
-def _write_workspace_manifest(workspace: Path, bundle_paths: list[Path]) -> Path:
+def _write_workspace_manifest(workspace: Path, bundle_paths: list[Path], *, starter: bool) -> Path:
     manifest = {
         "schema_version": WORKSPACE_SCHEMA_VERSION,
         "workspace_type": WORKSPACE_KIND,
@@ -815,6 +860,8 @@ def _write_workspace_manifest(workspace: Path, bundle_paths: list[Path]) -> Path
             "Randy/VEC, or SUMO output."
         ),
     }
+    if starter:
+        manifest["profile"] = "starter"
     manifest_path = workspace / "workspace.yaml"
     manifest_path.write_text(yaml.safe_dump(manifest, sort_keys=False), encoding="utf-8")
     return manifest_path
@@ -822,25 +869,38 @@ def _write_workspace_manifest(workspace: Path, bundle_paths: list[Path]) -> Path
 
 def _read_workspace_manifest(workspace: Path) -> dict[str, object]:
     manifest_path = workspace / "workspace.yaml"
-    raw = yaml.safe_load(manifest_path.read_text(encoding="utf-8"))
-    if not isinstance(raw, dict) or raw.get("workspace_type") != WORKSPACE_KIND:
+    if manifest_path.is_symlink() or (workspace / "workspace-v0.7.json").exists():
+        raise ValueError(f"Expected a separate local demo workspace: {workspace}")
+    try:
+        raw = yaml.safe_load(manifest_path.read_text(encoding="utf-8"))
+    except yaml.YAMLError as exc:
+        raise ValueError(f"Invalid demo manifest: {manifest_path}") from exc
+    if (
+        not isinstance(raw, dict)
+        or raw.get("workspace_type") != WORKSPACE_KIND
+        or raw.get("schema_version") != WORKSPACE_SCHEMA_VERSION
+        or raw.get("synthetic") is not True
+        or raw.get("registry") != "registry.sqlite"
+        or not isinstance(raw.get("scenarios"), list)
+        or not raw["scenarios"]
+        or raw.get("profile", "full") not in ("starter", "full")
+    ):
         msg = f"not a TrafficTwin standalone demo workspace: {workspace}"
         raise ValueError(msg)
     return raw
-
-
-def _require_workspace_marker(workspace: Path) -> None:
-    _read_workspace_manifest(workspace)
 
 
 def _reset_existing_workspace(workspace: Path) -> None:
     if workspace.exists():
         _ensure_safe_workspace_path(workspace)
         if any(workspace.iterdir()):
-            if (workspace / "workspace.yaml").exists():
-                _require_workspace_marker(workspace)
+            if not (workspace / "workspace.yaml").is_file():
+                raise PermissionError(
+                    "Refusing to replace an unmarked directory. Choose an empty directory."
+                )
+            _read_workspace_manifest(workspace)
             for child in workspace.iterdir():
-                if child.is_dir():
+                if child.is_dir() and not child.is_symlink():
                     shutil.rmtree(child)
                 else:
                     child.unlink()
@@ -849,8 +909,12 @@ def _reset_existing_workspace(workspace: Path) -> None:
 
 def _ensure_safe_workspace_path(workspace: Path) -> None:
     resolved = workspace.resolve()
-    blocked = {Path("/").resolve(), Path.home().resolve(), Path.cwd().resolve()}
-    if resolved in blocked or resolved.parent == resolved:
+    protected = (Path.home().resolve(), Path.cwd().resolve())
+    if (
+        workspace.is_symlink()
+        or resolved.parent == resolved
+        or any(path.is_relative_to(resolved) for path in protected)
+    ):
         msg = f"unsafe workspace path: {workspace}"
         raise ValueError(msg)
 

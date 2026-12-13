@@ -19,7 +19,7 @@ WHATIF_CONTROL_SPEC: dict[str, dict[str, Any]] = {
     # demand / congestion
     "congestion_multiplier": {"min": 0.25, "max": 3.0, "type": float, "step": 0.05},
     "vehicle_count": {"min": 1, "type": int},
-    "task_arrival_rate": {"min": 0.001, "type": float, "step": 0.01},
+    "task_arrival_rate": {"min": 0.001, "type": float, "step": 0.001},
     # task mix shares
     "task_mix_t1": {"min": 0.0, "max": 1.0, "type": float, "step": 0.05},
     "task_mix_t2": {"min": 0.0, "max": 1.0, "type": float, "step": 0.05},

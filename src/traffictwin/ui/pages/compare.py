@@ -11,7 +11,10 @@ from traffictwin.provenance.completeness import provenance_completeness_report_t
 from traffictwin.provenance.differences import difference_contribution_report_to_csv
 from traffictwin.ui.components.badges import badge_markdown, provenance_badge
 from traffictwin.ui.components.first_run import first_run_guidance
+from traffictwin.ui.components.scenario_preview import comparison_table
+from traffictwin.ui.formatting import format_number
 from traffictwin.ui.labels import UiPage
+from traffictwin.ui.navigation import activate_page
 from traffictwin.ui.services import (
     BundleAnalysis,
     ServiceError,
@@ -20,6 +23,7 @@ from traffictwin.ui.services import (
     difference_contributions_for_ui,
     validate_bundle_for_ui,
 )
+from traffictwin.ui.services.reports import comparison_html_for_ui
 from traffictwin.ui.tables import ColumnDisplay, comparison_rows, table_column_config
 
 
@@ -42,6 +46,11 @@ def _render_missing_pair_guidance(*, key_prefix: str, message: str) -> None:
     )
 
 
+def _open_run(path: Path) -> None:
+    st.session_state["selected_bundle_path"] = str(path)
+    activate_page(UiPage.RUN_OVERVIEW)
+
+
 def render() -> None:
     """Render comparison page."""
 
@@ -54,14 +63,13 @@ def render() -> None:
         st.session_state.get("selected_variation_run", "tests/fixtures/bundles/variation_valid")
     )
     # Draft inputs: must not become authoritative merely because typed
-    baseline_draft = st.text_input(
-        "Baseline bundle path",
-        value=committed_baseline,
-    )
-    variation_draft = st.text_input(
-        "Variation bundle path",
-        value=committed_variation,
-    )
+    with st.expander(
+        "Choose run bundles",
+        icon=":material/folder_open:",
+        expanded=not (committed_baseline and committed_variation),
+    ):
+        baseline_draft = st.text_input("Baseline bundle path", value=committed_baseline)
+        variation_draft = st.text_input("Variation bundle path", value=committed_variation)
     # Strip BEFORE Path construction — Path("") == Path(".") would corrupt session
     baseline_str = baseline_draft.strip()
     variation_str = variation_draft.strip()
@@ -148,25 +156,92 @@ def render() -> None:
     st.session_state["selected_baseline_run"] = str(baseline_path)
     st.session_state["selected_variation_run"] = str(variation_path)
 
+    with st.container(horizontal=True, vertical_alignment="center"):
+        st.markdown(
+            f"**Baseline** {_provenance_badge(report.baseline_context.get('synthetic'))} "
+            f"`{report.baseline_context.get('run_id')}`"
+        )
+        st.markdown(
+            f"**Variation** {_provenance_badge(report.variation_context.get('synthetic'))} "
+            f"`{report.variation_context.get('run_id')}`"
+        )
+    if report.warnings:
+        st.warning("\n".join(report.warnings))
+
+    summary, metrics_tab, inputs, provenance = st.tabs(
+        ["Summary", "All metrics", "Changed inputs", "Provenance"]
+    )
+    with summary:
+        st.html(
+            comparison_table(
+                report, show_change=True, baseline=baseline.metrics, variation=variation.metrics
+            )
+        )
+        st.caption(
+            "Change is variation minus baseline. Rates use percentage points (pp). "
+            "P95 is the 95th percentile. The HTML report highlights P99 task latency. "
+            "The JSON contains all metrics. Differences alone do not establish cause."
+        )
+        with st.container(horizontal=True):
+            st.download_button(
+                "Download comparison JSON",
+                data=report.to_json(),
+                file_name="comparison.json",
+                mime="application/json",
+                icon=":material/download:",
+                width="stretch",
+                on_click="ignore",
+            )
+            standalone = comparison_html_for_ui(report, baseline_path, variation_path)
+            if isinstance(standalone, ServiceError):
+                st.warning(standalone.message)
+            else:
+                st.download_button(
+                    "Download HTML report",
+                    data=standalone,
+                    file_name="comparison.html",
+                    mime="text/html",
+                    icon=":material/description:",
+                    width="stretch",
+                    help="Save the displayed comparison. Use Reports to include analyst notes.",
+                    on_click="ignore",
+                )
+            for label, path in (
+                ("Inspect baseline", baseline_path),
+                ("Inspect variation", variation_path),
+            ):
+                st.button(
+                    label,
+                    key=f"tt_compare_{label}",
+                    on_click=_open_run,
+                    args=(path,),
+                    icon=":material/data_usage:",
+                    width="stretch",
+                )
+        _render_compatibility(report)
+    with metrics_tab:
+        _render_metrics(report)
+    with inputs:
+        _render_inputs(report)
+    with provenance:
+        _render_difference_provenance(baseline, variation, report)
+        _render_comparison_completeness(baseline, variation)
+
+
+def _render_compatibility(report: ComparisonReport) -> None:
     st.subheader("Compatibility")
-    same_experiment = report.baseline_context.get("experiment_id") == report.variation_context.get(
-        "experiment_id"
+
+    def same(key: str) -> str:
+        a, b = report.baseline_context.get(key), report.variation_context.get(key)
+        if a is None or b is None:
+            return "unknown"
+        return "yes" if a == b else "no"
+
+    st.markdown(
+        f"**Same experiment:** {same('experiment_id')} · "
+        f"**Same random seed:** {same('random_seed')} · "
+        f"**Same metric version:** {same('metric_version')}"
     )
-    same_seed = report.baseline_context.get("random_seed") == report.variation_context.get(
-        "random_seed"
-    )
-    with st.container(border=True):
-        st.markdown(
-            f"**Same experiment:** {'yes' if same_experiment else 'no'} · "
-            f"**Same random seed:** {'yes' if same_seed else 'no'} · "
-            f"**Metric version:** {report.baseline_context.get('metric_version')}"
-        )
-        st.markdown(
-            f"**Baseline:** {_provenance_badge(report.baseline_context.get('synthetic'))} "
-            f"**Variation:** {_provenance_badge(report.variation_context.get('synthetic'))}"
-        )
-        if report.warnings:
-            st.warning("\n".join(report.warnings))
     with st.expander("Advanced: raw compatibility context JSON"):
         st.json(
             {
@@ -176,13 +251,19 @@ def render() -> None:
             }
         )
 
+
+def _input_value(value: object) -> str:
+    return "Not set" if value is None else format_number(value, digits=10)
+
+
+def _render_inputs(report: ComparisonReport) -> None:
     st.subheader("Changed scenario parameters")
     if report.changed_seed_parameters:
         change_rows = [
             {
                 "path": change["path"],
-                "baseline": str(change["baseline"]),
-                "variation": str(change["variation"]),
+                "baseline": _input_value(change["baseline"]),
+                "variation": _input_value(change["variation"]),
             }
             for change in report.changed_seed_parameters
         ]
@@ -195,14 +276,16 @@ def render() -> None:
     else:
         st.info("No seed snapshots or parameter changes available.")
 
+
+def _render_metrics(report: ComparisonReport) -> None:
     rows = comparison_rows(report)
-    for title, prefix in [
-        ("Task", "task."),
-        ("Infrastructure", "infra."),
-        ("Traffic", "traffic."),
-        ("Trip", "trip."),
-    ]:
-        domain_rows = [row for row in rows if str(row["metric_key"]).startswith(prefix)]
+    domains = {"task": "Task", "infra": "Infrastructure", "traffic": "Traffic", "trip": "Trip"}
+    for row in rows:
+        prefix = str(row["metric_key"]).partition(".")[0]
+        domains.setdefault(prefix, prefix.replace("_", " ").capitalize())
+    st.caption("Raw values retain the units shown. A fraction of 1 is 100%.")
+    for prefix, title in domains.items():
+        domain_rows = [row for row in rows if str(row["metric_key"]).partition(".")[0] == prefix]
         st.subheader(title)
         if domain_rows:
             st.dataframe(
@@ -213,11 +296,6 @@ def render() -> None:
             )
         else:
             st.info(f"No {title.lower()} comparisons available.")
-
-    _render_difference_provenance(baseline, variation, report)
-    _render_comparison_completeness(baseline, variation)
-
-    st.caption("Direction is neutral and does not imply improvement or causality.")
 
 
 def _render_difference_provenance(

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Added `traffictwin start` with eight local synthetic examples, workspace checks and a server-free preparation option. The full demonstration remains available.
+- Added a scenario preview, searchable tool directory and quicker routes to comparison, replay, import and What-If Studio. Packaged the app theme, data contract samples and completed SUMO example with the Python distribution.
+- Fixed replay playback, manual stepping, single-frame handling and imported data labels. Separated sensor and roadside charts by source and unit.
+- Added a portable offline explorer and self-contained HTML comparison reports. Corrected the values shown for changed inputs and kept missing measurements distinct from zero.
+- Reorganised the installation guide, example gallery and documentation index. Preserved the original handoff notes in [development history](docs/history/handoffs/README.md).
+
 ## v0.7.0 - 2026-08-03
 
 Integrated the complete `claude/complete-v0.7` feature line into `main` and reconciled the package,

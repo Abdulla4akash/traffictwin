@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Literal
 
 from pydantic import ValidationError
@@ -19,13 +20,14 @@ from traffictwin.annotations import (
 from traffictwin.experiments.regression_gate import (
     parse_statistical_study_json,
 )
-from traffictwin.metrics.comparison import compare_metric_collections
+from traffictwin.metrics.comparison import ComparisonReport, compare_metric_collections
 from traffictwin.reporting.annotation_rendering import attach_registry_annotations
 from traffictwin.reporting.builder import (
     build_comparison_report,
     build_diagnostics_report,
     build_full_report,
     build_run_report,
+    report_from_comparison,
 )
 from traffictwin.reporting.diffing import (
     ReportDiffError,
@@ -53,6 +55,7 @@ from traffictwin.reporting.latex import (
     write_projection_exports,
 )
 from traffictwin.reporting.markdown import report_to_markdown
+from traffictwin.reporting.models import ReportBuildError
 from traffictwin.reporting.pdf import report_to_pdf_bytes
 from traffictwin.storage.registry import (
     Registry,
@@ -72,11 +75,11 @@ def list_workspace_reports(workspace_path: str | Path | None) -> list[ReportEntr
     if workspace_path is None:
         return []
     report_dir = Path(workspace_path) / "reports"
-    if not report_dir.exists():
+    if report_dir.is_symlink() or not report_dir.is_dir():
         return []
     entries: list[ReportEntry] = []
     for path in sorted(report_dir.glob("*")):
-        if not path.is_file():
+        if path.is_symlink() or not path.is_file():
             continue
         suffix = path.suffix.lower()
         if suffix not in {".md", ".html", ".json", ".pdf", ".svg", ".tex"}:
@@ -102,6 +105,17 @@ def list_workspace_reports(workspace_path: str | Path | None) -> list[ReportEntr
     return entries
 
 
+def comparison_html_for_ui(
+    comparison: ComparisonReport, baseline: Path, variation: Path
+) -> str | ServiceError:
+    """Create a standalone report from the displayed results, without rereading files."""
+
+    try:
+        return report_to_html(report_from_comparison(comparison, baseline, variation))
+    except (ValueError, OSError, ReportBuildError) as exc:
+        return ServiceError("Could not prepare the HTML report.", str(exc))
+
+
 def regenerate_report_for_ui(
     report_type: Literal["run", "compare", "diagnostics", "full"],
     primary_path: str | Path,
@@ -109,10 +123,17 @@ def regenerate_report_for_ui(
     *,
     secondary_path: str | Path | None = None,
     annotation_registry_path: str | Path | None = None,
+    overwrite: bool = False,
 ) -> Path | ServiceError:
     """Generate a deterministic report through the existing reporting layer."""
 
     output = Path(output_path)
+    if output.suffix.lower() not in {".md", ".html", ".json", ".pdf"}:
+        return ServiceError("Choose a Markdown, HTML, JSON or PDF report filename.")
+    if output.is_symlink() or output.parent.is_symlink():
+        return ServiceError("Choose a report path outside symbolic links.")
+    if output.exists() and not overwrite:
+        return ServiceError("Choose a new filename or confirm replacement of the existing report.")
     try:
         if report_type == "run":
             report = build_run_report(primary_path)
@@ -134,18 +155,24 @@ def regenerate_report_for_ui(
                     str(registry_path),
                 )
             report = attach_registry_annotations(report, Registry(registry_path))
-        output.parent.mkdir(parents=True, exist_ok=True)
         if output.suffix.lower() == ".json":
-            output.write_text(report.model_dump_json(indent=2) + "\n", encoding="utf-8")
+            payload = (report.model_dump_json(indent=2) + "\n").encode()
         elif output.suffix.lower() == ".pdf":
-            output.write_bytes(report_to_pdf_bytes(report))
+            payload = report_to_pdf_bytes(report)
+        elif output.suffix.lower() == ".html":
+            payload = report_to_html(report).encode()
         else:
-            payload = (
-                report_to_html(report)
-                if output.suffix.lower() == ".html"
-                else report_to_markdown(report)
-            )
-            output.write_text(payload, encoding="utf-8")
+            payload = report_to_markdown(report).encode()
+        output.parent.mkdir(parents=True, exist_ok=True)
+        if overwrite:
+            # Preserve the previous report if rendering or writing fails.
+            with TemporaryDirectory(dir=output.parent) as directory:
+                staged = Path(directory) / output.name
+                staged.write_bytes(payload)
+                staged.replace(output)
+        else:
+            with output.open("xb") as handle:
+                handle.write(payload)
     except Exception as exc:
         return ServiceError("Report could not be generated.", str(exc))
     return output
@@ -301,7 +328,7 @@ def _infer_report_type(name: str) -> str:
     lowered = name.lower()
     if "diagnostic" in lowered:
         return "diagnostics"
-    if " vs " in lowered or "_vs_" in lowered:
+    if " vs " in lowered or "_vs_" in lowered or "compar" in lowered:
         return "comparison"
     if "full" in lowered:
         return "full"

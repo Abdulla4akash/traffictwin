@@ -4,6 +4,15 @@ TrafficTwin can now be demonstrated without Randy's VEC environment, SUMO, live 
 cloud services, or external APIs. The standalone demo uses deterministic synthetic run bundles that
 conform to the same generic run-bundle contract used by imported historical data.
 
+## Choose the size
+
+| Workflow | Command | What it prepares |
+| --- | --- | --- |
+| [First comparison](demo_quickstart.md) | `uv run --locked traffictwin start` | Eight scenarios, three comparisons and four reports in `.traffictwin-demo/` |
+| Full demonstration | `uv run --locked traffictwin demo initialise .demo` | 62 scenarios including multi-policy runs, ranking and study exports in `.demo/` |
+
+Use separate directories. Launching a demo reuses its existing scenarios. To prepare the starter without running the app, add `--prepare-only`. The commands below use the full demonstration.
+
 ## What Is Synthetic
 
 The standalone generator creates small CSV/YAML bundles for software demonstration. It approximates
@@ -37,7 +46,7 @@ The command validates every generated bundle, imports accepted bundles into SQLi
 builds EvidencePacks, evaluates diagnostics, prepares comparison JSON, prepares provenance traces,
 and writes deterministic report files.
 
-Use `--force` only when you intentionally want to replace an existing workspace.
+Use a new path for another demo. The `--force` option replaces an existing marked demo, including any local edits.
 
 ## Launch
 
@@ -68,7 +77,7 @@ The launcher sets:
 - `TRAFFICTWIN_REGISTRY_PATH=.demo/registry.sqlite`
 - `TRAFFICTWIN_FIXTURE_PATH=.demo/bundles`
 
-and starts `streamlit run src/traffictwin/ui/app.py`.
+and starts the [packaged Streamlit app](../src/traffictwin/ui/workbench/app.py).
 
 The demo launcher accepts only the standalone `workspace.yaml` layout. It must not be used to
 launch an isolated v0.7 `workspace-v0.7.json` workspace. See the
@@ -97,15 +106,15 @@ uv run traffictwin compare .demo/bundles/baseline .demo/bundles/stressed_demand
 uv run traffictwin provenance metric .demo/bundles/baseline task.completion.rate
 uv run traffictwin report full .demo/bundles/stressed_demand \
   --comparison-baseline .demo/bundles/baseline \
-  --output .demo/reports/stressed_full.html
+  --output .demo/reports/full-custom.html
 ```
 
 ## UI Demonstration
 
-1. Home: confirm the standalone demo status and capability manifest.
+1. On **Home**, choose **Stressed demand** and read the chart and task counts.
 2. Bundle Import & Validation: validate `baseline` and `stressed_demand`.
 3. Run Overview: inspect task completion and latency.
-4. Operations View: confirm `HISTORICAL REPLAY`.
+4. In **Replay**, [step through the congestion incident](../examples/README.md#replay-a-congestion-incident).
 5. Infrastructure & Congestion: inspect queue and utilisation.
 6. What-if Compare: compare baseline and stressed demand.
 7. Journey-Time Lens: inspect synthetic trip durations.
@@ -118,15 +127,14 @@ uv run traffictwin report full .demo/bundles/stressed_demand \
 uv run traffictwin demo reset .demo --yes
 ```
 
-Reset only operates on a marked TrafficTwin standalone workspace. It will not delete arbitrary
-unmarked directories.
+Reset replaces the contents of a marked TrafficTwin demo and keeps its original size. Copy any edits or new reports elsewhere first. For a larger example set, create a new full workspace.
 
 ## Limitations
 
 - Synthetic outputs are software fixtures, not external validation.
 - The generator does not impersonate real algorithms.
 - Diagnostic hypotheses remain candidate explanations.
-- No direct simulator launch is enabled.
+- Initialising a workspace never launches a simulator. A [controlled SUMO run](integration/sumo_controlled_execution.md) requires a separate explicit request.
 
 Related documents:
 

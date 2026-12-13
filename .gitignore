@@ -26,6 +26,9 @@ data/canonical/
 data/derived/
 data/registry/
 .demo/
+.traffictwin-demo/
+.ci-demo/
+.ci-public/
 .netlify/
 .netlify-demo/
 public/

@@ -10,6 +10,7 @@ from traffictwin.demo.workspace import workspace_status
 from traffictwin.integration.manchester.boundary_reference import ManchesterBoundaryError
 from traffictwin.ui.components.badges import badge_row, evidence_state_badge
 from traffictwin.ui.components.cards import section_header
+from traffictwin.ui.components.scenario_preview import render_scenario_preview
 from traffictwin.ui.demo_workspace_service import (
     _DEMO_WORKSPACE_FLASH_KEY,
     DEFAULT_DEMO_WORKSPACE_PATH,
@@ -23,7 +24,7 @@ from traffictwin.ui.manchester_operations import (
     load_local_manchester_scene,
     visible_layer_ids,
 )
-from traffictwin.ui.navigation import activate_page, navigation_button
+from traffictwin.ui.navigation import activate_page, navigation_button, switch_to_script
 from traffictwin.ui.services import list_workspace_reports, load_project_status
 from traffictwin.ui.state import UiConfig
 from traffictwin.ui.tables import ColumnDisplay, capability_rows, table_column_config
@@ -83,32 +84,152 @@ def _render_v07_home(config: UiConfig) -> None:
     summary = status.registry_summary
     run_count = summary.run_count if summary else 0
     comparison_count = _comparison_count_for(effective_workspace)
-    workspace = str(effective_workspace) if effective_workspace is not None else None
+    # A real workspace has a different marker. Keep its Manchester scene separate
+    # from the demo resolver, which deliberately accepts only synthetic workspaces.
+    scene_path = config.workspace_path or effective_workspace
+    workspace = str(scene_path) if scene_path is not None else None
     manchester = load_local_manchester_scene(workspace, "latest_available")
     visible_layers = visible_layer_ids(manchester.scene) if manchester.scene is not None else ()
 
-    st.title("Model a traffic scenario. Run or import it. Compare the evidence.")
-    st.caption(
-        "A reproducible research workspace for Manchester observations, SUMO/VEC evidence, "
-        "and deterministic analysis. Evidence labels describe what is actually loaded."
-    )
+    has_workspace, workspace_ready, _ws_status = _workspace_presence(effective_workspace)
+    with st.container(key="tt_home", gap="small"):
+        if effective_workspace is not None and workspace_ready:
+            heading, action = st.columns([2.3, 1], vertical_alignment="center")
+            heading.title("Scenario workbench")
+            navigation_button(
+                action.button,
+                "Create what-if comparison",
+                UiPage.WHATIF_STUDIO,
+                key="home_v07_whatif",
+                kind="primary",
+                width="stretch",
+            )
+            render_scenario_preview(effective_workspace)
+        else:
+            st.title("Model a traffic scenario. Run or import it. Compare the evidence.")
+            if scene_path is None:
+                _render_demo_workspace_empty_state()
+            else:
+                st.caption("Review source availability or import a completed run.")
+            navigation_button(
+                st.button,
+                "Create what-if comparison",
+                UiPage.WHATIF_STUDIO,
+                key="home_v07_whatif",
+                kind="primary",
+            )
 
-    with st.container(horizontal=True):
-        navigation_button(
-            st.button,
-            "Create what-if comparison",
-            UiPage.WHATIF_STUDIO,
-            key="home_v07_whatif",
-            width="stretch",
-            kind="primary",
+        if not workspace_ready:
+            _render_home_actions(workspace_ready)
+    with st.expander("Workspace status and recent runs", icon=":material/folder_open:"):
+        if workspace_ready:
+            _render_home_actions(workspace_ready)
+        st.caption(
+            "What-If Studio · SYNTHETIC / DETERMINISTIC / LOCAL. "
+            "This is a simulation, not Manchester observation and not a live traffic forecast."
         )
-        if st.button(
-            "Explore Manchester",
-            icon=":material/map:",
-            width="stretch",
-            key="home_v07_manchester",
-        ):
-            st.switch_page("app_pages/manchester.py")
+        with st.container(horizontal=True):
+            st.metric("Registered runs", run_count, border=True)
+            st.metric("Comparisons", comparison_count, border=True)
+            st.metric("Visible local layers", len(visible_layers), border=True)
+            with st.container(border=True):
+                st.caption("Manchester evidence")
+                evidence_state_badge(manchester.status)
+        reports = list_workspace_reports(effective_workspace)[:5]
+        if status.latest_runs or reports:
+            st.markdown("**Recent runs**")
+            if status.latest_runs:
+                st.dataframe(
+                    [
+                        {
+                            "Run": run.run_id,
+                            "Algorithm": run.algorithm,
+                            "Seed": run.random_seed,
+                            "Status": run.status.value,
+                        }
+                        for run in status.latest_runs[:5]
+                    ],
+                    hide_index=True,
+                    width="stretch",
+                )
+            if reports:
+                st.caption(
+                    f"{len(reports)} recent report artifact(s) are available from the configured "
+                    "workspace."
+                )
+
+    with st.expander(
+        "Manchester context and data sources",
+        icon=":material/map:",
+        expanded=manchester.scene is not None and bool(visible_layers),
+    ):
+        if manchester.scene is not None and visible_layers:
+            st.pydeck_chart(
+                build_manchester_deck(manchester.scene, visible_layers),
+                width="stretch",
+                height=430,
+                key="home_v07_manchester_map",
+            )
+            st.caption(
+                f"Latest accepted local scene · {len(visible_layers)} source-separated layer(s) · "
+                f"state: {manchester.scene.status.replace('_', ' ')} · basemap disabled"
+            )
+        else:
+            _render_static_manchester_context(has_workspace, workspace_ready)
+            with st.container(border=True):
+                if scene_path is None:
+                    st.markdown("**No demo workspace is configured — create one to begin.**")
+                    st.caption(
+                        "The demo workspace is synthetic and local. It contains no Manchester, "
+                        "Randy, or live data. A fresh demo lets you run the entire import-first "
+                        "workflow without any provider credential."
+                    )
+                else:
+                    st.markdown("**No accepted latest-available Manchester scene is loaded.**")
+                    st.write(manchester.message)
+                    st.caption(
+                        "You can still build synthetic scenarios, import completed runs, inspect "
+                        "Randy/TOS evidence, and use the guided workflow. Missing observations are "
+                        "not filled with synthetic or stale values."
+                    )
+
+        st.caption(
+            "DfT surveys and WebTRIS observations are historical. TfGM signals mark locations. "
+            "BODS covers buses and National Highways covers strategic roads. "
+            "None provides continuous city-road flow or congestion."
+        )
+
+    _render_research_links()
+
+
+def _render_research_links() -> None:
+    with st.expander("Resource Strategy Explorer", icon=":material/hub:"):
+        st.markdown("**E2 · Admitted VEC research**")
+        st.caption("Resource Strategy Explorer separates admitted results from design work.")
+        st.caption(
+            "This simulation study uses four matched fleet draws for the Manchester incident "
+            "hour on 15 March 2024, 20:00–21:00. It is not Manchester observation or a forecast."
+        )
+        st.button(
+            "Inspect real E2 research",
+            key="home_inspect_e2_research",
+            on_click=_on_inspect_e2_research,
+        )
+        st.markdown("**E3 · Design only**")
+        st.caption(
+            "The staged Dynamic Resource V2 design has no E3 research results. "
+            "Execution remains on hold."
+        )
+        st.button(
+            "Inspect E3 Dynamic Resource V2",
+            key="home_inspect_e3_research",
+            on_click=_on_inspect_e3_research,
+        )
+        st.caption(REQUIRED_PROTOTYPE_NOTICE)
+
+
+def _render_home_actions(workspace_ready: bool) -> None:
+    with st.container(horizontal=True):
         navigation_button(
             st.button,
             "Start Guided Demo",
@@ -118,167 +239,38 @@ def _render_v07_home(config: UiConfig) -> None:
         )
         navigation_button(
             st.button,
-            "Open latest run",
-            UiPage.RUN_OVERVIEW,
-            key="home_v07_latest_run",
-            width="stretch",
-        )
-    st.caption(
-        "What-If Studio generates a deterministic synthetic baseline/variation "
-        "pair locally — SYNTHETIC / DETERMINISTIC / LOCAL. It is not Manchester "
-        "observation, not a live traffic forecast, and does not run SUMO, VEC, a "
-        "provider feed, or an admitted research campaign."
-    )
-    with st.container(horizontal=True):
-        navigation_button(
-            st.button,
             "Create scenario",
             UiPage.SCENARIO,
             key="home_v07_scenario",
             width="stretch",
         )
-        st.caption(
-            "Scenario Builder remains available below for direct synthetic preset "
-            "authoring without the pair workflow."
-        )
-
-    with st.container(horizontal=True):
-        with st.container(border=True):
-            st.caption("Manchester evidence")
-            evidence_state_badge(manchester.status)
-        st.metric("Visible local layers", len(visible_layers), border=True)
-        st.metric("Registered runs", run_count, border=True)
-        st.metric("Comparisons", comparison_count, border=True)
-
-    with st.container(border=True):
-        st.markdown("**Inspect real E2 research — admitted VEC study**")
-        st.caption(
-            "Bounded E2b/E2c/E2d resource-strategy evidence (Manchester incident hour "
-            "2024-03-15 20:00–21:00, evaluator seed 0, 1× service, zero backhaul, four "
-            "matched fleet draws). This is admitted VEC research, not Manchester "
-            "observation, not a live forecast, and not Kubernetes deployment."
-        )
-        st.button(
-            "Inspect real E2 research",
-            key="home_inspect_e2_research",
+        if st.button(
+            "Explore Manchester",
+            icon=":material/map:",
             width="stretch",
-            type="primary",
-            on_click=_on_inspect_e2_research,
-        )
-        st.caption(
-            "Opens Resource Strategy Explorer and preselects the built-in E2 mode via "
-            "a stable session-state intent. Synthetic demonstration remains available "
-            "separately in the explorer."
-        )
-
-    with st.container(border=True):
-        st.markdown("**Inspect E3 Dynamic Resource V2 — dormant staged design (no results)**")
-        st.caption(
-            "Bounded E3a/E3b/E3c staged design (14 arms, 56 configs, fleet_draw N=4, "
-            "evaluator_seed 0, 10 RSUs, 3600 ticks dormant). No E3 research results exist today; "
-            "typed semantics and structure only. Admission not yet authorized."
-        )
-        st.button(
-            "Inspect E3 Dynamic Resource V2",
-            key="home_inspect_e3_research",
-            width="stretch",
-            type="primary",
-            on_click=_on_inspect_e3_research,
-        )
-        st.caption(
-            "Opens Resource Strategy Explorer and preselects the built-in E3 mode via "
-            "a stable session-state intent. This is dormant staged design, not Manchester "
-            "observation, not a live forecast, and not deployment. Today there are no results; "
-            "every numeric surface renders NOT_EXECUTED / NO_E3_RESEARCH_RESULTS_AVAILABLE."
-        )
-
-    has_workspace, workspace_ready, _ws_status = _workspace_presence(effective_workspace)
-
-    if not has_workspace or not workspace_ready:
-        _render_demo_workspace_empty_state()
-    st.subheader("Current evidence context")
-    if manchester.scene is not None and visible_layers:
-        st.pydeck_chart(
-            build_manchester_deck(manchester.scene, visible_layers),
-            width="stretch",
-            height=430,
-            key="home_v07_manchester_map",
-        )
-        st.caption(
-            f"Latest accepted local scene · {len(visible_layers)} source-separated layer(s) · "
-            f"state: {manchester.scene.status.replace('_', ' ')} · basemap disabled"
-        )
-    else:
-        _render_static_manchester_context(has_workspace, workspace_ready)
-        with st.container(border=True):
-            if not has_workspace or not workspace_ready:
-                st.markdown("**No demo workspace is configured — create one to begin.**")
-                st.caption(
-                    "The demo workspace is synthetic and local. It contains no Manchester, "
-                    "Randy, or live data. A fresh demo lets you run the entire import-first "
-                    "workflow without any provider credential."
-                )
-            else:
-                st.markdown("**No accepted latest-available Manchester scene is loaded.**")
-                st.write(manchester.message)
-                st.caption(
-                    "You can still build synthetic scenarios, import completed runs, inspect "
-                    "Randy/TOS evidence, and use the guided workflow. Missing observations are "
-                    "not filled with synthetic or stale values."
-                )
-
-    st.subheader("Next reproducible actions")
-    with st.container(horizontal=True):
-        with st.container(border=True):
-            st.markdown("**Inspect or acquire evidence**")
-            st.caption(
-                "Use Manchester Operations for local source-separated scenes and the explicit "
-                "bounded live-bus action."
-            )
-        with st.container(border=True):
-            st.markdown("**Run or import**")
-            st.caption(
-                "Use the controlled SUMO/VEC pages or import completed generic, SUMO, and TOS "
-                "artifacts."
-            )
-        with st.container(border=True):
-            st.markdown("**Compare and explain**")
-            st.caption(
-                "Compute deterministic metrics, comparisons, diagnostics, provenance, and "
-                "research exports."
-            )
-
-    reports = list_workspace_reports(effective_workspace)[:5]
-    if status.latest_runs or reports:
-        st.subheader("Recent research activity")
-        if status.latest_runs:
-            st.dataframe(
-                [
-                    {
-                        "Run": run.run_id,
-                        "Algorithm": run.algorithm,
-                        "Seed": run.random_seed,
-                        "Status": run.status.value,
-                    }
-                    for run in status.latest_runs[:5]
-                ],
-                hide_index=True,
+            key="home_v07_manchester",
+        ):
+            switch_to_script("app_pages/manchester.py")
+        if workspace_ready:
+            navigation_button(
+                st.button,
+                "Open reports",
+                UiPage.REPORTS,
+                key="home_v07_reports",
                 width="stretch",
             )
-        if reports:
-            st.caption(
-                f"{len(reports)} recent report artifact(s) are available from the configured "
-                "workspace."
+        else:
+            navigation_button(
+                st.button,
+                "Open latest run",
+                UiPage.RUN_OVERVIEW,
+                key="home_v07_latest_run",
+                width="stretch",
             )
-
-    st.warning(
-        "Manchester sources remain evidence-specific: DfT is historical survey evidence, "
-        "WebTRIS is historical/latest-available strategic-road evidence, TfGM signals are "
-        "infrastructure references, BODS positions are buses, and National Highways supplies "
-        "strategic-road operational events—not continuous city-road flow or congestion.",
-        icon=":material/info:",
+    st.caption(
+        "What-If Studio generates synthetic runs locally. Manchester observations "
+        "and imported simulations have their own source labels."
     )
-    st.caption(REQUIRED_PROTOTYPE_NOTICE)
 
 
 def _resolve_effective_demo_paths(config: UiConfig) -> tuple[Path | None, Path]:
@@ -314,25 +306,28 @@ def _render_demo_workspace_empty_state() -> None:
     """Offer a one-click synthetic workspace beside the honest empty state."""
 
     with st.container(border=True):
-        st.markdown("**Create a demo workspace**")
+        st.markdown("**Start with the synthetic examples**")
         st.caption(
-            "No workspace is configured for this app process. Create a local synthetic demo "
-            "workspace to explore the end-to-end workflow without Manchester, Randy, or live "
-            "provider data. All generated records carry `synthetic: true` and a deterministic "
-            "created instant."
+            "Open eight local examples and four reports. "
+            "The examples use no live Manchester data or provider credentials."
         )
-        with st.expander("Advanced: workspace location", expanded=False):
+        with st.expander("Workspace location and full library", icon=":material/folder_open:"):
+            full = st.checkbox(
+                "Prepare the full library (62 runs)",
+                key="home_full_demo",
+                help="Adds the larger multi-policy examples. Existing workspaces stay unchanged.",
+            )
             st.caption(
                 f"Default directory: `{DEFAULT_DEMO_WORKSPACE_PATH}` (relative to the process "
                 "working directory). Change it only to a safe, empty/non-existent directory; "
                 "existing files outside the marker are not overwritten."
             )
-        path_input = st.text_input(
-            "Demo workspace path",
-            value=str(DEFAULT_DEMO_WORKSPACE_PATH),
-            key="home_demo_workspace_path",
-            help="Must not be /, $HOME, or the repository root, and must be empty or new.",
-        )
+            path_input = st.text_input(
+                "Demo workspace path",
+                value=str(DEFAULT_DEMO_WORKSPACE_PATH),
+                key="home_demo_workspace_path",
+                help="Choose an existing demo or an empty folder.",
+            )
         create_col, _hint_col = st.columns([1, 2])
         if create_col.button(
             "Create demo workspace",
@@ -340,10 +335,17 @@ def _render_demo_workspace_empty_state() -> None:
             width="stretch",
             key="home_create_demo_workspace",
         ):
-            result = ensure_demo_workspace(path_input)
+            with st.spinner("Preparing examples and reports…"):
+                result = ensure_demo_workspace(path_input, starter=not full)
             if result.status in {"created", "already_exists"}:
                 st.session_state["active_registry_path"] = str(result.path / "registry.sqlite")
                 st.session_state["_active_demo_workspace_path"] = str(result.path)
+                baseline = str(result.path / "bundles" / "baseline")
+                st.session_state["selected_bundle_path"] = baseline
+                st.session_state["selected_baseline_run"] = baseline
+                st.session_state["selected_variation_run"] = str(
+                    result.path / "bundles" / "stressed_demand"
+                )
                 st.session_state[_DEMO_WORKSPACE_FLASH_KEY] = {
                     "status": result.status,
                     "message": result.message,
@@ -407,7 +409,7 @@ def _render_static_manchester_context(
 
 
 def _render_legacy_home(config: UiConfig) -> None:
-    """Preserve the complete v0.6 home while the v0.7 router remains opt-in."""
+    """Retain the legacy workflow for explicit compatibility sessions."""
 
     status = load_project_status(config.registry_path)
     st.title("TrafficTwin")
@@ -415,6 +417,7 @@ def _render_legacy_home(config: UiConfig) -> None:
     st.info(REQUIRED_PROTOTYPE_NOTICE)
     badge_row(["SYNTHETIC", "IMPORTED", "HISTORICAL REPLAY"])
 
+    _render_research_links()
     section_header("Research workflow")
     action_cols = st.columns(2)
     navigation_button(

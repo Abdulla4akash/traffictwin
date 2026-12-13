@@ -1,12 +1,13 @@
-"""Small Streamlit theme helpers for the research UI."""
+"""Shared local styles. Layout and inputs remain native Streamlit controls."""
 
 from __future__ import annotations
 
+from pathlib import Path
+
+import streamlit as st
+
 
 def apply_research_theme() -> None:
-    """Retain the public theme hook while native configuration owns styling.
+    """Include only the packaged stylesheet, without injecting user content."""
 
-    Colour, typography, radius, widget borders, and light/dark variants all
-    come from ``.streamlit/config.toml``. Keeping this function as a no-op
-    preserves the app's public call site without injecting brittle HTML/CSS.
-    """
+    st.html(Path(__file__).with_name("workspace.css"))

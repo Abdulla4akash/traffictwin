@@ -4,32 +4,19 @@ Use this checklist immediately before a supervisor or viva demonstration.
 
 ## Pre-Demo
 
-- [ ] Install dependencies with `uv sync`.
-- [ ] Run `uv run pytest`.
-- [ ] Confirm `git status --short` has no unintended changes.
-- [ ] Confirm fixture paths exist:
-  - [ ] `tests/fixtures/bundles/baseline_valid`
-  - [ ] `tests/fixtures/bundles/variation_valid`
-  - [ ] `tests/fixtures/bundles/partial_valid`
-  - [ ] `tests/fixtures/diagnostics/cases.json`
-- [ ] Or initialise a standalone workspace:
-
-```bash
-uv run traffictwin demo initialise .demo
-uv run traffictwin demo status .demo
-```
-
-- [ ] Start Streamlit:
-
-```bash
-uv run traffictwin demo launch .demo
-```
+- [ ] [Install and launch](demo_quickstart.md) with `uv run --locked traffictwin start` or open an existing demo.
+- [ ] Keep the [offline ZIP](../examples/TrafficTwin-demo.zip?raw=true) extracted as a fallback.
+- [ ] For the extended multi-policy workflow, use the [full demo](standalone_demo.md) in a separate folder.
+- [ ] Check the installed example with `uv run --locked traffictwin synthetic verify .traffictwin-demo`.
 
 ## UI Flow
 
-- [ ] Home shows prototype notice and capability manifest.
-- [ ] Home exposes **Start Guided Demo** without requiring the sidebar.
-- [ ] Guided Demo shows eight standalone stages and keeps every stage synthetic/import-first.
+- [ ] Home shows the baseline, stressed demand and a synthetic source label.
+- [ ] Change the signal and the selected variation. Confirm that missing values stay unavailable.
+- [ ] Open the comparison and download HTML and JSON. Check the units and percentile labels.
+- [ ] Preview a change in **What-If Studio** and inspect the changed inputs before generation.
+- [ ] Inspect the bundled XML in **Import SUMO** without running a simulator.
+- [ ] **Guided Demo** offers a synthetic tour and a separate nine-stage manual workflow.
 - [ ] **Start guided workflow** opens the first real task page without requiring a separate
   per-stage **Open ...** click.
 - [ ] The persistent guide keeps task instructions, interpretation boundaries, progress, and
@@ -44,7 +31,7 @@ uv run traffictwin demo launch .demo
   unmatched metadata.
 - [ ] Registering an experiment plan creates no run and enables no simulator launch.
 - [ ] Optional imported-TOS track reports the validated package inventory and read-only boundary.
-- [ ] Direct launch is unsupported.
+- [ ] The synthetic workflow opens without external services.
 - [ ] Scenario Builder renders synthetic generator controls and YAML preview.
 - [ ] Scenario Builder validates before generation and does not imply simulator launch.
 - [ ] Bundle Import validates baseline.
@@ -91,11 +78,11 @@ uv run traffictwin experiment protocol --registry .demo/registry.sqlite --experi
 
 ## Post-Demo Cleanup
 
-- [ ] Delete temporary registries or JSON exports.
+- [ ] Stop the local server and keep any reports needed for follow-up.
 - [ ] Confirm fixtures are unchanged:
 
 ```bash
-git status --short tests/fixtures examples/seeds
+git status --short tests/fixtures examples
 ```
 
 ## Required Spoken Caveats
@@ -104,10 +91,8 @@ git status --short tests/fixtures examples/seeds
 - [ ] Historical replay is not live data.
 - [ ] Diagnostic hypotheses are not proven root causes.
 - [ ] Provenance supports traceability and auditability, not proof of correctness or causality.
-- [ ] Read-only TOS inspection and bounded SUMO tripinfo/summary import are available, but full
-  Randy/VEC conversion and launch stay blocked by missing producer/checkpoint/writer,
-  identity/outcome/trip evidence, and fixture permission; SUMO FCD also remains unavailable.
-- [ ] Direct launch is intentionally disabled.
+- [ ] Completed SUMO output import is separate from the explicitly confirmed synthetic run. FCD has no mapping here.
+- [ ] Private VEC execution has its own prerequisites and authorisation. The demonstration never starts it.
 - [ ] Unknown TOS publication permission remains visible as an integration gate.
 - [ ] The supervisor ZIP is labelled private research material.
 - [ ] Any public demonstration uses only the standalone synthetic static site.

@@ -164,21 +164,47 @@ def build_comparison_report(
         variation_seed=variation_result.seed,
         clock=lambda: now,
     )
-    report_id = f"report-compare-{baseline_metrics.run_id}-vs-{variation_metrics.run_id}"
+    return report_from_comparison(comparison, baseline, variation)
+
+
+def report_from_comparison(
+    comparison: ComparisonReport, baseline: str | Path, variation: str | Path
+) -> ResearchReport:
+    """Use the same typed comparison for a screen, its JSON, and its offline report.
+
+    Paths are display and reproduction hints. The result itself supplies run IDs,
+    fingerprints, values, availability and the generation timestamp.
+    """
+
+    baseline_context = comparison.baseline_context
+    variation_context = comparison.variation_context
+    baseline_id = baseline_context.get("run_id")
+    variation_id = variation_context.get("run_id")
+    if not isinstance(baseline_id, str) or not isinstance(variation_id, str):
+        raise ReportBuildError("comparison requires two identified runs")
+    baseline_fingerprint = baseline_context.get("input_fingerprint")
+    variation_fingerprint = variation_context.get("input_fingerprint")
+    if not isinstance(baseline_fingerprint, str):
+        baseline_fingerprint = None
+    if not isinstance(variation_fingerprint, str):
+        variation_fingerprint = None
+    report_id = f"report-compare-{baseline_id}-vs-{variation_id}"
     return ResearchReport(
         report_id=report_id,
-        title=f"TrafficTwin Comparison: {baseline_metrics.run_id} vs {variation_metrics.run_id}",
-        generated_at=now,
+        title=f"TrafficTwin Comparison: {baseline_id} vs {variation_id}",
+        generated_at=comparison.generated_at,
         source_reference=f"{_safe_reference(baseline)} vs {_safe_reference(variation)}",
-        synthetic=baseline_metrics.results[0].synthetic and variation_metrics.results[0].synthetic,
+        synthetic=(
+            baseline_context.get("synthetic") is True and variation_context.get("synthetic") is True
+        ),
         sections=[
             (
                 "Report Summary",
                 [
-                    "Baseline-versus-variation comparison using deterministic Phase 3 deltas.",
+                    "Deltas are calculated as variation minus baseline.",
                     (
-                        "Synthetic data is software demonstration evidence only when the source "
-                        "is synthetic."
+                        "Synthetic examples demonstrate software behaviour. Differences "
+                        "between runs do not establish cause."
                     ),
                 ],
             ),
@@ -188,6 +214,7 @@ def build_comparison_report(
             ("Limitations", _limitations()),
             ("Reproduction Commands", _comparison_reproduction_lines(baseline, variation)),
         ],
+        warnings=list(comparison.warnings),
         report_type=ResearchReportType.COMPARISON,
         claim_denominator_definition=REPORT_CLAIM_DENOMINATOR,
         claim_references=comparison_claim_references(report_id, comparison),
@@ -196,13 +223,13 @@ def build_comparison_report(
         annotation_targets=[
             AnalystArtifactReference(
                 kind=AnalystAnnotationTargetKind.RUN,
-                artifact_id=baseline_metrics.run_id,
-                artifact_fingerprint=baseline_result.fingerprint,
+                artifact_id=baseline_id,
+                artifact_fingerprint=baseline_fingerprint,
             ),
             AnalystArtifactReference(
                 kind=AnalystAnnotationTargetKind.RUN,
-                artifact_id=variation_metrics.run_id,
-                artifact_fingerprint=variation_result.fingerprint,
+                artifact_id=variation_id,
+                artifact_fingerprint=variation_fingerprint,
             ),
             AnalystArtifactReference(
                 kind=AnalystAnnotationTargetKind.COMPARISON_REPORT,
@@ -226,6 +253,7 @@ def build_full_report(
 
     report = build_run_report(path, clock=clock)
     sections = list(report.sections)
+    warnings = list(report.warnings)
     claims = list(report.claim_references)
     snapshots = list(report.claim_snapshots)
     annotation_targets = [
@@ -236,6 +264,7 @@ def build_full_report(
     if comparison_baseline is not None:
         comparison_report = build_comparison_report(comparison_baseline, path, clock=clock)
         sections.append(("Comparison Context", _flatten_sections(comparison_report.sections)))
+        warnings.extend(comparison_report.warnings)
         claims.extend(comparison_report.claim_references)
         snapshots.extend(comparison_report.claim_snapshots)
         annotation_targets.extend(
@@ -260,6 +289,7 @@ def build_full_report(
     return report.model_copy(
         update={
             "report_id": full_report_id,
+            "warnings": warnings,
             "title": report.title.replace("Run Report", "Full Report"),
             "sections": sections,
             "report_type": ResearchReportType.FULL,
@@ -436,7 +466,8 @@ def _comparison_metric_lines(report: ComparisonReport) -> list[str]:
         lines.append(
             f"`{item.metric_key}`: baseline={_format_value(item.baseline)}, "
             f"variation={_format_value(item.variation)}, "
-            f"delta={_format_value(item.absolute_delta)}, direction=`{item.direction.value}`"
+            f"delta={_format_value(item.absolute_delta)}, direction=`{item.direction.value}`, "
+            f"unit=`{item.unit or 'unspecified'}`"
         )
     if report.unavailable_comparisons:
         lines.append(f"Unavailable comparisons: `{len(report.unavailable_comparisons)}`")
@@ -455,8 +486,7 @@ def _seed_diff_lines(report: ComparisonReport) -> list[str]:
     if not report.changed_seed_parameters:
         return ["No seed snapshot differences available."]
     return [
-        f"`{item.get('path', 'unknown')}`: "
-        f"`{item.get('baseline_value')}` -> `{item.get('variation_value')}`"
+        f"`{item.get('path', 'unknown')}`: `{item['baseline']}` -> `{item['variation']}`"
         for item in report.changed_seed_parameters
     ]
 
@@ -465,7 +495,7 @@ def _limitations() -> list[str]:
     return [
         "Synthetic records are deterministic software fixtures, not real-world validation.",
         "Diagnostic outputs are candidate hypotheses and do not establish root causes.",
-        "No Randy/VEC, SUMO, live Manchester, near-live, or true-live integration is active.",
+        "Making this report uses saved evidence without running a simulator or refreshing a feed.",
     ]
 
 

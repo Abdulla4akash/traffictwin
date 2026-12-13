@@ -213,7 +213,7 @@ def _start_streamlit(
             "-m",
             "streamlit",
             "run",
-            str(checkout / "src/traffictwin/ui/app.py"),
+            str(checkout / "src/traffictwin/ui/workbench/app.py"),
             "--server.headless",
             "true",
             "--server.port",

@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "traffictwin"
 version = "0.7.0"
-description = "Import-first research software for TrafficTwin what-if traffic and VEC experiments."
+description = "Compare traffic and vehicular edge-computing scenarios with traceable metrics and offline reports."
 readme = "README.md"
 requires-python = ">=3.11"
 authors = [{ name = "Abdulla Al Mamun Akash" }]
@@ -23,6 +23,12 @@ dependencies = [
     "streamlit>=1.58,<2",
     "typer>=0.12",
 ]
+
+[project.urls]
+Repository = "https://github.com/Abdulla4akash/traffictwin"
+Documentation = "https://github.com/Abdulla4akash/traffictwin/blob/main/docs/index.md"
+Issues = "https://github.com/Abdulla4akash/traffictwin/issues"
+Changelog = "https://github.com/Abdulla4akash/traffictwin/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
 tos = [
@@ -57,6 +63,11 @@ traffictwin = "traffictwin.cli:app"
 where = ["src"]
 
 [tool.setuptools.package-data]
+"traffictwin.release" = ["demo.html", "demo.css", "demo.js"]
+"traffictwin.reporting" = ["report.css"]
+"traffictwin.ui" = ["workspace.css"]
+"traffictwin.ui.workbench" = [".streamlit/config.toml"]
+"traffictwin.resources" = ["examples/*.json", "examples/csv/*", "examples/sumo/*"]
 "traffictwin.integration.sumo_execution" = [
     "scenario_synthetic_square/*.xml",
     "scenario_synthetic_square/*.sumocfg",

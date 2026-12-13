@@ -27,6 +27,7 @@ from traffictwin.experiments.tradeoff_explorer import (
     tradeoff_report_to_markdown,
     tradeoff_study_from_resource_strategy_study,
 )
+from traffictwin.resources import EXAMPLES
 from traffictwin.ui.components.badges import badge_markdown
 from traffictwin.ui.components.cards import fingerprint_summary
 from traffictwin.ui.components.first_run import first_run_guidance
@@ -96,7 +97,7 @@ def _load_study_from_upload(uploaded: str) -> TradeoffStudy | ResourceStrategySt
 
 
 def _study_or_empty_state() -> TradeoffStudy | ResourceStrategyStudy | None:
-    default_fixture = Path("tests/fixtures/resource_strategy/synthetic_study_v1.json")
+    default_fixture = EXAMPLES / "synthetic_study_v1.json"
     study_path_str = str(st.session_state.get("tradeoff_study_path", str(default_fixture)))
     col_a, col_b = st.columns([3, 1])
     with col_a:
@@ -142,7 +143,7 @@ def _study_or_empty_state() -> TradeoffStudy | ResourceStrategyStudy | None:
         st.info(
             "No study artifact selected. Enter a path to a validated TradeoffStudy JSON or "
             "a ResourceStrategy-style matched-cohort JSON, or upload one. The synthetic "
-            "demonstration fixture is available at `tests/fixtures/resource_strategy/synthetic_study_v1.json`."  # noqa: E501
+            "demonstration fixture is available at `synthetic_study_v1.json` in the packaged examples."  # noqa: E501
         )
         first_run_guidance(
             actions=[(UiPage.HOME, UiPage.HOME), (UiPage.GUIDED_DEMO, UiPage.GUIDED_DEMO)],

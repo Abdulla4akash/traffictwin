@@ -1,0 +1,80 @@
+[client]
+showSidebarNavigation = false
+toolbarMode = "minimal"
+
+[browser]
+gatherUsageStats = false
+
+# Native light and dark themes. No remote fonts or downloaded styles.
+
+# Options without per-mode variants live here; the categorical palette uses
+# mid-tone colours that stay readable on light and dark backgrounds.
+[theme]
+showSidebarBorder = true
+chartCategoricalColors = [
+    "#0d9488",
+    "#d97706",
+    "#64748b",
+    "#16a34a",
+    "#8b5cf6",
+    "#dc2626",
+    "#3b82f6",
+]
+
+[theme.light]
+primaryColor = "#087669"
+backgroundColor = "#ffffff"
+secondaryBackgroundColor = "#f2f6f8"
+textColor = "#1b3047"
+linkColor = "#087669"
+borderColor = "#d5dfe7"
+codeBackgroundColor = "#f2f6f8"
+dataframeBorderColor = "#d5dfe7"
+dataframeHeaderBackgroundColor = "#f2f6f8"
+baseRadius = "8px"
+showWidgetBorder = true
+redColor = "#b91c1c"
+orangeColor = "#b45309"
+yellowColor = "#a16207"
+greenColor = "#15803d"
+blueColor = "#0369a1"
+violetColor = "#6d28d9"
+grayColor = "#475569"
+
+[theme.light.sidebar]
+backgroundColor = "#102035"
+secondaryBackgroundColor = "#1b3047"
+textColor = "#e2e8f0"
+borderColor = "#1b3047"
+primaryColor = "#52dfc4"
+linkColor = "#63e4cb"
+codeBackgroundColor = "#1b3047"
+
+[theme.dark]
+primaryColor = "#0d9488"
+backgroundColor = "#102035"
+secondaryBackgroundColor = "#1b3047"
+textColor = "#e2e8f0"
+linkColor = "#63e4cb"
+borderColor = "#32495f"
+codeBackgroundColor = "#1b3047"
+dataframeBorderColor = "#32495f"
+dataframeHeaderBackgroundColor = "#1b3047"
+baseRadius = "8px"
+showWidgetBorder = true
+redColor = "#f87171"
+orangeColor = "#fb923c"
+yellowColor = "#facc15"
+greenColor = "#4ade80"
+blueColor = "#60a5fa"
+violetColor = "#a78bfa"
+grayColor = "#94a3b8"
+
+[theme.dark.sidebar]
+backgroundColor = "#0c182a"
+secondaryBackgroundColor = "#102035"
+textColor = "#e2e8f0"
+borderColor = "#1b3047"
+primaryColor = "#52dfc4"
+linkColor = "#63e4cb"
+codeBackgroundColor = "#102035"

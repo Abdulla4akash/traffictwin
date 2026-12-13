@@ -1,3 +1,7 @@
-"""Resource package for built-in artifacts."""
+"""Read-only examples that ship in wheels and source distributions."""
 
-__all__: list[str] = []
+from pathlib import Path
+
+EXAMPLES = Path(__file__).parent / "examples"
+
+__all__ = ["EXAMPLES"]

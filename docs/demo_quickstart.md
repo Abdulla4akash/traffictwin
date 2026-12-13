@@ -1,106 +1,83 @@
-# Demo Quick Start (v0.7)
+# Your first comparison
 
-This is the fastest way to see TrafficTwin end-to-end from a clean checkout without any Manchester, Randy, or provider credential.
+Start with a synthetic example. You can inspect the numbers, change the scenario and export a report without a simulator, provider credentials or a Manchester workspace.
 
-## One documented launch command
+## Try it without installing anything
 
-From the repository root after `uv sync` (or `pip install -e ".[dev]"`):
+[Download the offline demo](../examples/TrafficTwin-demo.zip?raw=true), extract the folder and open `index.html`. Pick a variation and move the time slider. The baseline and five variations include precomputed metrics, input changes and diagnostic rule status. Keep the HTML files together so the report links work. The interactive charts use local JavaScript. You can read the five reports with scripts disabled.
 
-```bash
-# Option A — let Home create a demo workspace in the browser (no prior workspace)
-streamlit run src/traffictwin/ui/app.py
+For a new scenario or your own files, install the app below.
 
-# Option B — one CLI command that initialises and launches a demo workspace
-uv run traffictwin demo launch .traffictwin-demo
-# or with an explicit port for side-by-side use
-uv run traffictwin demo launch .traffictwin-demo --port 8503
-```
+## Install and launch
 
-Option A is the P0 vertical slice: open `http://localhost:8501`, land on **Home**, press **Create demo workspace**, and follow **Start Guided Demo**. Option B does the same initialisation outside the browser and is what `demo_checklist.md` uses.
+Use a checkout of this revision or select **Code → Download ZIP** on GitHub and extract the source. Open a terminal in the directory containing `pyproject.toml`. The first install needs internet access. Python 3.11 and 3.12 are the project’s test targets.
 
-Verify without changing anything:
+### With uv
+
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/), then run the following command. It uses the repository’s dependency lock.
 
 ```bash
-uv run traffictwin doctor
-uv run traffictwin demo status .traffictwin-demo
+uv run --locked --python 3.12 traffictwin start
 ```
 
-## What the demo workspace contains
+### With pip on macOS or Linux
 
-* Deterministic synthetic bundles under `.traffictwin-demo/bundles/` (`baseline`, `stressed_demand`, `under_offloading`, …).
-* A SQLite registry at `.traffictwin-demo/registry.sqlite` with 62 imported runs, scenario seeds, experiments, and comparisons.
-* Reports, exports, provenance, and comparison artifacts under `.traffictwin-demo/reports/` and `.traffictwin-demo/exports/`.
+```bash
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install .
+traffictwin start
+```
 
-Every artifact carries `synthetic: true` and a deterministic created instant. Nothing is Manchester, Randy/VEC, or live.
+### With pip on Windows PowerShell
 
-## End-to-end browser journey
+```powershell
+py -3.12 -m venv .venv
+.venv\Scripts\python.exe -m pip install .
+.venv\Scripts\traffictwin.exe start
+```
 
-1. **Home** — after in-browser creation the page reads the session workspace and shows
-   `Visible local layers: 0` (Manchester scenes are absent in demo), `Registered runs: 62`,
-   `Comparisons: 3` without requiring a process restart; the same counts are shown immediately
-   by `traffictwin demo launch .traffictwin-demo` (which sets `TRAFFICTWIN_WORKSPACE_PATH`).
-   Verify counts directly: `uv run traffictwin demo status .traffictwin-demo`
-   (expect `valid_workspace True, 62/3`). When no accepted Manchester scene is available,
-   Home shows a static Greater Manchester boundary context map (offline ONS December 2025
-   BGC, E47000001/E08000003, OGL-3.0) with the explicit statement “Static geographic
-   context — no live or observed traffic scene is loaded.” The top actions now expose
-   **Create what-if comparison** (What-If Studio, synthetic/deterministic/local, not Manchester
-   observation or live forecast) as the primary V2-S1 entry alongside **Explore Manchester**,
-   **Start Guided Demo**, and **Open latest run**; **Create scenario** remains below. Missing
-   observations are not filled with synthetic or stale values.
-2. **What-If Studio (V2-S1)** — **Home → Create what-if comparison** or **Build & run → What-If
-   Studio**. Choose a baseline preset, define a variation from the closed intervention set, review
-   the deterministic changed-parameter ledger, click **Generate comparison**. The pair is staged,
-   validated, published, and registered transactionally; on success `selected_baseline_run`/
-   `selected_variation_run` are set and Compare is pre-filled. All surfaces state
-   SYNTHETIC/DETERMINISTIC/LOCAL and “This studio generates a deterministic synthetic baseline and
-   intervention through TrafficTwin’s local generator. It does not run SUMO, VEC, a provider feed or
-   an admitted research campaign.” Do not confuse with **Platform → What-If Composer**, which
-   predicts from a bounded surrogate fit and drafts unsigned campaigns without approval or execution.
-   See `docs/user_guide.md#what-if-studio-v2-s1`.
-3. **Bundle Import** — press **Open example baseline** or **Open example variation** to select a committed fixture without typing a path; or use the text input for any local bundle. Validation is deterministic. Remains the fallback when What-If Studio is skipped.
-4. **Run Overview / Infrastructure / Energy / Fairness / Journey Time** — inspect deterministic metrics; unavailable metrics stay `UNAVAILABLE` with reason codes.
-5. **Comparison** — baseline vs variation, arithmetic deltas, seeded alignment check, downloadable evidence. Works with a What-If generated pair (`selected_baseline_run`/`selected_variation_run`) or the committed demo fixtures.
-6. **Guided Demo — Standalone synthetic** — 9 stages from experiment plan → validate → metrics → **Build a what-if experiment** (What-If Studio) → compare → replay → diagnose → trace → report. The What-If stage is the preferred V2-S1 path; skipping it and using Bundle Import keeps Compare reachable. Action stages (`register_experiment_plan`, `regenerate_report`) auto-advance; review stages wait for **Reviewed — continue**.
-7. **Reports** — inventory, deterministic regeneration, comparison/difference provenance, export.
-8. **Provenance Explorer** — traces metric → canonical record → source row; bounded graph.
-9. **Manchester Operations** — in a demo workspace it will always show "No accepted Manchester scene" — that is expected. Manchester evidence requires a separately activated real workspace with accepted snapshots.
+The app uses [127.0.0.1:8501](http://127.0.0.1:8501) on this computer. Leave the terminal open. Press **Ctrl+C** to stop the server. Start it again from the same directory to reuse your work.
 
-Cross-page state: the selected bundle/run survives navigation between groups. A seeded `selected_bundle_path` remains authoritative on every page.
+## Read the first result
 
-## Demo vs real workspace
+1. On **Home**, leave **Stressed demand** selected. Look at the **RSU load** trace for `rsu-1`. A roadside unit (RSU) handles computing tasks. Each point shows a sampled reading.
+2. Choose **Queue** and hover at 210 seconds. The baseline has three tasks waiting and the variation has four. **Traffic speed** uses a different source, the `sensor-corridor-a` sensor.
+3. Choose **Open comparison**. Task completion drops from 31 of 33 to 12 of 54. The change is −71.72 percentage points, calculated from the unrounded rates. **Changed inputs** shows why this pair cannot isolate one cause. Demand, task arrivals and roadside capacity all differ.
+4. Open **Provenance** in the comparison to inspect the source records behind a metric. Return to **Summary** and choose **Download HTML report** for a readable copy or **Download comparison JSON** for processing. The report highlights P99 task latency. The app preview highlights P95.
+5. Return to **Home** and select **Partial evidence**. Task records are present. Trip and infrastructure measurements are missing, so the app leaves those measurements unavailable.
 
-| Dimension | Demo (this guide) | Real Manchester workspace |
-|---|---|---|
-| Path example | `.traffictwin-demo` | owner-supplied absolute path outside repo |
-| Initialiser | `traffictwin demo launch` or Home button | `preview_durable_v07_workspace` + `create_durable_v07_workspace` digest flow |
-| Content | synthetic fixtures only | accepted Manchester snapshots, map-layers, preflight |
-| Provider use | none | BODS / National Highways via transient env keys only |
-| Claim | `SYNTHETIC` / `DETERMINISTIC` badges | source-separated `historical` / `near_live` / `live_vehicle` / `stale` / `unavailable` |
-| v0.7 marker | `workspace.yaml` (`traffictwin_standalone_demo`) | `workspace-v0.7.json` |
+Home previews are separate from the active comparison. Opening a comparison, replay or run commits the chosen pair. To find a specialist page, use **Find a tool** or **All tools** in the sidebar.
 
-For real-workspace activation see [`docs/v07_usage.md`](v07_usage.md), [`docs/v07_durable_workspace.md`](v07_durable_workspace.md), and [`docs/v07_real_workspace_run.md`](v07_real_workspace_run.md).
+For a visual walkthrough, [replay a congestion incident](../examples/README.md#replay-a-congestion-incident) and inspect the 60-second event counts at 150 seconds.
 
-## Unavailable functions remain unavailable
+## Create a new pair
 
-* Continuous city-road flow, measured speed/congestion, traffic-signal phase, parking/pedestrian/cyclist telemetry — not covered by any accepted source.
-* Provider acquisition beyond the three bounded National Highways products and the explicit BODS live-bus action — requires credentials, policy, and acceptance review.
-* Observation-to-SUMO baseline, calibration, comparison acceptance, SUMO-to-VEC lineage — blocked by awaiting human map-review, scientific calibration, and provider/schema decisions. See [`docs/implementation-status.md`](implementation-status.md) and [`docs/open-questions.md`](open-questions.md).
+Select **Create what-if comparison**. Choose a baseline and adjust a value on **Demand**. Review the other tabs before deciding which changes to keep. **Preview changed ledger** lists the submitted inputs that differ. Select **Generate comparison**, then **Open Compare (pre-filled)**. The receipt records both run IDs. **Reports** can also produce annotated or structured exports.
 
-## Troubleshooting (clean checkout)
+## Work from a terminal
 
-| Symptom | Response |
-|---|---|
-| `streamlit run` shows no workspace | Use Home's **Create demo workspace** button, or run `uv run traffictwin demo launch .traffictwin-demo` |
-| Button says path not empty | Choose an empty/new directory, or relocate the existing non-workspace content |
-| Port busy | Check `curl http://127.0.0.1:8501/_stcore/health`; reuse it or launch on 8503 |
-| Bundle path not found | Press the Quick-start fixture buttons on Bundle Import, or `git status --short tests/fixtures` |
-| Manchester map empty in demo | Expected — demo workspaces show a static Greater Manchester boundary context map (offline ONS December 2025 BGC) with “Static geographic context — no live or observed traffic scene is loaded.” No accepted Manchester scene is present by design |
-| Real workspace inspect fails | Stop; request the exact owner path; use `traffictwin release v07-workspace-inspect` |
+These commands use uv. In an activated pip environment, omit `uv run --locked`.
 
-## Sources & design
+```bash
+uv run --locked traffictwin start --prepare-only
+uv run --locked traffictwin synthetic verify .traffictwin-demo
+uv run --locked traffictwin doctor --workspace .traffictwin-demo
+uv run --locked traffictwin report compare .traffictwin-demo/bundles/baseline .traffictwin-demo/bundles/stressed_demand --output .traffictwin-demo/reports/first-comparison.html
+```
 
-* Design: [`docs/traffictwin-design-v0_7.md`](traffictwin-design-v0_7.md)
-* Formal truth: [`docs/implementation-status.md`](implementation-status.md)
-* Progress: [`docs/current_progress_v0_7.md`](current_progress_v0_7.md)
-* Execution record for this slice: [`docs/product_completion_execution_2026-08-08.md`](product_completion_execution_2026-08-08.md)
+Open `.traffictwin-demo/reports/first-comparison.html` locally. The workspace also contains a SQLite registry, YAML seeds, run bundles, four initial reports and three saved comparison files. The [Python example](../examples/first_comparison.py) needs no persistent workspace.
+
+## Troubleshooting
+
+| Symptom | What to do |
+| --- | --- |
+| `traffictwin` is missing | Run from the checkout with `uv run --locked traffictwin --help`, or use the executable in your virtual environment. |
+| No browser opens | Open the printed local address. For manual control use `traffictwin start --headless`. |
+| The port is busy | Use `traffictwin start --port 8502` and open the new address. |
+| The directory is occupied or incomplete | Keep it for inspection. Choose a fresh location with `traffictwin start my-example`. |
+| A path contains spaces | Quote the path, for example `traffictwin start "my demo"`. |
+| No city traffic appears | The example has no city observations. See [Manchester workspace setup](v07_usage.md) for source requirements. |
+| A tool is missing an optional dependency | Run `traffictwin doctor`. The [SUMO sample](../examples/README.md#inspect-completed-sumo-output) works without a SUMO executable. |
+
+For the full 62-run demonstration use `traffictwin demo launch .demo` with a fresh path. Reopening an existing starter preserves its eight runs. See [the full demonstration](standalone_demo.md) and [workspace checks](doctor.md).

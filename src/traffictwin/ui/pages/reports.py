@@ -11,7 +11,7 @@ from traffictwin.annotations import (
     AnalystAnnotationTargetKind,
     AnalystDecisionLabel,
 )
-from traffictwin.ui.components.cards import report_card, section_header
+from traffictwin.ui.components.cards import section_header
 from traffictwin.ui.demo_workspace_service import resolve_effective_demo_paths
 from traffictwin.ui.guided_runtime import complete_guided_action
 from traffictwin.ui.labels import UiPage
@@ -51,7 +51,7 @@ def render(config: UiConfig) -> None:
     with tab_inventory:
         _render_inventory(reports)
     with tab_regenerate:
-        _render_regenerate(config, workspace, default_bundle, effective_registry)
+        _render_regenerate(workspace, default_bundle, effective_registry)
     with tab_compare:
         _render_structured_diff(report_root)
     with tab_exports:
@@ -62,79 +62,134 @@ def render(config: UiConfig) -> None:
         _render_annotations(config, effective_registry)
 
 
+_REPORT_FORMATS = {"HTML": ".html", "PDF": ".pdf", "Markdown": ".md", "JSON": ".json"}
+
+
+def _download_report(path: Path, *, key: str) -> None:
+    try:
+        if path.is_symlink() or path.parent.is_symlink():
+            st.warning("Choose a local report file to download.")
+            return
+        data = path.read_bytes()
+    except OSError:
+        st.warning("This file is no longer readable. Refresh the report list.")
+        return
+    st.download_button(
+        f"Download {path.name}",
+        data=data,
+        file_name=path.name,
+        icon=":material/download:",
+        key=key,
+        on_click="ignore",
+    )
+
+
 def _render_inventory(reports: list[ReportEntry]) -> None:
-    section_header("Available reports", "Deterministic report inventory for the active workspace.")
-    query = st.text_input("Search reports", value="")
+    section_header("Available reports", "Choose a file to download the saved version.")
+    if not reports:
+        st.info("No reports here yet. Use Regenerate to create one from a run or comparison.")
+        return
+    search, formats = st.columns([2, 1])
+    query = search.text_input("Search reports", placeholder="Filter by name, type or scenario")
+    kind = formats.selectbox(
+        "Filter by format", ["All formats", *sorted({r.format_label for r in reports})]
+    )
     filtered = [
         report
         for report in reports
-        if not query
-        or query.lower()
+        if (kind == "All formats" or report.format_label == kind)
+        and query.strip().casefold()
         in " ".join(
-            [
-                report.name,
-                report.report_type,
-                report.format_label,
-                report.scenario_hint or "",
-            ]
-        ).lower()
+            [report.name, report.report_type, report.format_label, report.scenario_hint or ""]
+        ).casefold()
     ]
-    if filtered:
-        st.dataframe(
-            [
-                {
-                    "report": report.name,
-                    "type": report.report_type,
-                    "format": report.format_label,
-                    "modified": report.modified_at,
-                    "source": report.scenario_hint or "unavailable",
-                }
-                for report in filtered
-            ],
-            hide_index=True,
-            width="stretch",
-        )
-        for report in filtered:
-            with st.expander(report.name, expanded=False):
-                report_card(
-                    title=report.name,
-                    report_type=report.report_type,
-                    path=str(report.path),
-                    modified=report.modified_at,
-                    format_label=report.format_label,
-                )
-                st.download_button(
-                    "Download",
-                    data=report.path.read_bytes(),
-                    file_name=report.name,
-                )
-    else:
-        st.info("No reports found for the active workspace.")
+    if not filtered:
+        st.info("No matching reports. Clear the search or choose All formats.")
+        return
+    filtered.sort(key=lambda item: item.modified_at, reverse=True)
+    st.dataframe(
+        [
+            {
+                "File": report.name,
+                "Type": report.report_type.capitalize(),
+                "Format": report.format_label,
+                "Size": f"{report.size_bytes:,} bytes",
+                "Saved (UTC)": report.modified_at[:19].replace("T", " "),
+            }
+            for report in filtered
+        ],
+        hide_index=True,
+        width="stretch",
+    )
+    names = {report.name: report for report in filtered}
+    selected = st.selectbox("Report to download", list(names))
+    _download_report(names[selected].path, key="report_download_saved")
 
 
 def _render_regenerate(
-    config: UiConfig, workspace: Path | None, default_bundle: Path, effective_registry: Path
+    workspace: Path | None, default_bundle: Path, effective_registry: Path
 ) -> None:
-    section_header("Regenerate report", "Choose explicit inputs before regenerating.")
-    report_type = st.selectbox("Report type", ["run", "compare", "diagnostics", "full"])
-    primary = Path(st.text_input("Primary bundle path", value=str(default_bundle)))
+    section_header("Regenerate report", "Choose a report and review the source files.")
+    saved = st.session_state.pop("_tt_saved_report", None)
+    if isinstance(saved, Path):
+        st.success(f"Saved {saved.name}")
+        _download_report(saved, key="report_download_generated")
+    types, formats = st.columns(2)
+    type_labels = {
+        "run": "Single run",
+        "compare": "Comparison",
+        "diagnostics": "Diagnostics",
+        "full": "Full report",
+    }
+    report_type = types.selectbox(
+        "Report type", list(type_labels), format_func=type_labels.__getitem__
+    )
+    format_label = formats.selectbox("File format", list(_REPORT_FORMATS))
+    suffix = _REPORT_FORMATS[format_label]
+    if format_label == "JSON":
+        st.caption("Use this structured file in Compare or Exports to inspect saved reports.")
+    baseline = str(st.session_state.get("selected_baseline_run") or default_bundle)
+    variation = str(
+        st.session_state.get("selected_variation_run")
+        or (
+            workspace / "bundles" / "stressed_demand"
+            if workspace
+            else Path("tests/fixtures/bundles/variation_valid")
+        )
+    )
+    default_primary = str(st.session_state.get("selected_bundle_path") or default_bundle)
+    if report_type == "compare":
+        default_primary = baseline
+    elif report_type == "full":
+        default_primary = variation
+    primary = Path(st.text_input("Primary bundle path", value=default_primary))
     secondary_value = ""
     if report_type in {"compare", "full"}:
-        default_secondary = (
-            workspace / "bundles" / "stressed_demand"
-            if workspace is not None
-            else Path("tests/fixtures/bundles/variation_valid")
+        st.caption(
+            "The primary run is the baseline. Choose the variation below."
+            if report_type == "compare"
+            else "The primary run is the variation. Choose the baseline below."
         )
         secondary_value = st.text_input(
             "Secondary/baseline bundle path",
-            value=str(default_secondary),
+            value=variation if report_type == "compare" else baseline,
         )
-    default_output = (
-        workspace / "reports" / f"manual_{report_type}.md"
-        if workspace is not None
-        else Path("reports") / f"manual_{report_type}.md"
-    )
-    output = Path(st.text_input("Output report path", value=str(default_output)))
+    folder = workspace / "reports" if workspace is not None else Path("reports")
+    default_output = folder / f"manual_{report_type}{suffix}"
+    output = Path(st.text_input("Output report path", value=str(default_output)).strip())
+    confirmed = False
+    ready = bool(output.name and output.suffix.lower() == suffix)
+    if not ready:
+        st.warning(f"Use a {suffix} filename for this format.")
+    elif output.is_symlink() or output.parent.is_symlink() or output.is_dir():
+        st.warning("Choose a local file path instead of a directory or symbolic link.")
+        ready = False
+    elif output.exists():
+        confirmed = st.checkbox(
+            f"Replace the existing report {output.name}",
+            key=f"report_replace_{output}_{output.stat().st_mtime_ns}",
+        )
+        ready = confirmed
     include_annotations = st.checkbox(
         "Include matching append-only analyst annotations",
         value=False,
@@ -144,20 +199,21 @@ def _render_regenerate(
             "claims or findings."
         ),
     )
-    if st.button("Regenerate Selected Report"):
+    if st.button("Regenerate Selected Report", disabled=not ready, type="primary"):
         generated = regenerate_report_for_ui(
             report_type,
             primary,
             output,
             secondary_path=Path(secondary_value) if secondary_value else None,
             annotation_registry_path=effective_registry if include_annotations else None,
+            overwrite=confirmed,
         )
         if isinstance(generated, ServiceError):
             st.error(generated.message)
             st.code(generated.detail or "")
-        else:
-            st.success(f"Report generated: {generated}")
-            complete_guided_action(UiPage.REPORTS, "regenerate_report")
+        elif not complete_guided_action(UiPage.REPORTS, "regenerate_report"):
+            st.session_state["_tt_saved_report"] = generated
+            st.rerun()
 
 
 def _render_executive_summary(report_root: Path) -> None:

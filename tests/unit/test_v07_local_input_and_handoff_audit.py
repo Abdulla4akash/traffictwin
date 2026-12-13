@@ -49,6 +49,18 @@ def test_all_bound_artifacts_match_exact_bytes_and_digests() -> None:
     for artifact in artifacts:
         path = ROOT / artifact["path"]
         content = path.read_bytes()
+        if path == MANUSCRIPT:
+            # f17298e inserted only a dated note after Phase 186. Pin those
+            # exact published bytes too, then verify the original body against
+            # the unmodified audit. This works in shallow clones and tarballs.
+            assert hashlib.sha256(content).hexdigest() == (
+                "7c87410d3f252af2510b9e5df495bb6c418aeb6bc5e4c34eff19547d2e5fcd8d"
+            )
+            before, note, rest = content.partition(b"> **7 September 2026 integration note:**")
+            assert note
+            _, separator, after = rest.partition(b"\n\n")
+            assert separator
+            content = before + after
         assert len(content) == artifact["bytes"]
         assert hashlib.sha256(content).hexdigest() == artifact["sha256"]
 

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 from importlib import import_module
+from pathlib import Path
 
 import pytest
 import streamlit as st
@@ -210,7 +211,7 @@ def test_candidate_runtime_consumes_callback_route_outside_callback(
 
     legacy_navigation.redirect_pending_v07_page(UiPage.HOME)
 
-    assert switched == ["app_pages/about.py"]
+    assert switched == [str(Path("src/traffictwin/ui/app_pages/about.py").resolve())]
     assert legacy_navigation.V07_PENDING_PAGE_KEY not in state
 
 
@@ -254,7 +255,7 @@ def test_candidate_navigation_button_switches_from_top_level(
     )
 
     assert calls == [("Open About", {"width": "stretch", "type": "primary"})]
-    assert switched == ["app_pages/about.py"]
+    assert switched == [str(Path("src/traffictwin/ui/app_pages/about.py").resolve())]
 
 
 def test_legacy_navigation_button_preserves_callback_router(
@@ -289,7 +290,7 @@ def test_grouped_router_renders_hidden_root_home_by_default(
     monkeypatch.delenv(V07_NAVIGATION_ENV, raising=False)
     app_test = vars(import_module("streamlit.testing.v1"))["AppTest"]
 
-    app = app_test.from_file("src/traffictwin/ui/app.py").run(timeout=20)
+    app = app_test.from_file("src/traffictwin/ui/workbench/app.py").run(timeout=20)
 
     assert not app.exception
     assert not app.radio
@@ -315,7 +316,7 @@ def test_explicit_compatibility_route_keeps_complete_legacy_navigation(
     monkeypatch.setenv(V07_NAVIGATION_ENV, "legacy")
     app_test = vars(import_module("streamlit.testing.v1"))["AppTest"]
 
-    app = app_test.from_file("src/traffictwin/ui/app.py").run(timeout=20)
+    app = app_test.from_file("src/traffictwin/ui/workbench/app.py").run(timeout=20)
 
     assert not app.exception
     assert len(app.radio) == 1

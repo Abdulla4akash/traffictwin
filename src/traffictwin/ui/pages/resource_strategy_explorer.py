@@ -17,11 +17,12 @@ from traffictwin.experiments.resource_strategy import (
     resource_strategy_report_to_csv,
     resource_strategy_report_to_markdown,
 )
+from traffictwin.resources import EXAMPLES
 from traffictwin.ui.components.badges import badge_markdown
 from traffictwin.ui.components.cards import fingerprint_summary
 from traffictwin.ui.components.first_run import first_run_guidance
 from traffictwin.ui.labels import UiPage
-from traffictwin.ui.navigation import render_page_header
+from traffictwin.ui.navigation import render_page_header, switch_to_script
 from traffictwin.ui.tables import table_column_config
 
 
@@ -81,7 +82,7 @@ def _load_study_from_upload(uploaded: str) -> ResourceStrategyStudy | str:
 
 def _study_or_empty_state() -> ResourceStrategyStudy | None:
     # Session key for selected study path
-    default_fixture = Path("tests/fixtures/resource_strategy/synthetic_study_v1.json")
+    default_fixture = EXAMPLES / "synthetic_study_v1.json"
     study_path_str = st.session_state.get("resource_strategy_study_path", str(default_fixture))
     col_a, col_b = st.columns([3, 1])
     with col_a:
@@ -128,7 +129,7 @@ def _study_or_empty_state() -> ResourceStrategyStudy | None:
         st.info(
             "No study artifact selected. Enter a path to a validated study JSON or "
             "upload one. The synthetic demonstration fixture is available at "
-            "`tests/fixtures/resource_strategy/synthetic_study_v1.json`."
+            "`synthetic_study_v1.json` in the packaged examples."
         )
         first_run_guidance(
             actions=[(UiPage.HOME, UiPage.HOME), (UiPage.GUIDED_DEMO, UiPage.GUIDED_DEMO)],
@@ -335,7 +336,7 @@ def render(config: object) -> None:  # noqa: ANN001 - UiConfig duck-type to keep
                 st.session_state["experimental_results_study"] = (
                     "Latest follow-ups · 15 September 2026"
                 )
-                st.switch_page("app_pages/experimental_results.py")
+                switch_to_script("app_pages/experimental_results.py")
     st.caption(
         "Inspect admitted or explicitly synthetic resource-strategy studies across "
         "traffic/VEC policies. This view does not execute a scheduler, control an RSU, "

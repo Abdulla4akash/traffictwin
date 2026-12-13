@@ -42,7 +42,7 @@ from traffictwin.ui.components.cards import fingerprint_summary, section_header
 from traffictwin.ui.components.unavailable import render_unavailable_panel
 from traffictwin.ui.consequence_cache import session_validate_bundle
 from traffictwin.ui.labels import UiPage
-from traffictwin.ui.navigation import navigation_button
+from traffictwin.ui.navigation import navigation_button, switch_to_script
 from traffictwin.ui.state import UiConfig
 
 
@@ -293,7 +293,7 @@ def _render_whatif_handoff(challenge: WhatIfChallengeSpec) -> None:
             "Open What-If Challenge to prepare this",
             key="recommendation_agent_open_challenge",
         ):
-            st.switch_page("app_pages/whatif_challenge.py")
+            switch_to_script("app_pages/whatif_challenge.py")
         st.caption(
             "The Challenge page collects the bounded inputs and hands a "
             "reviewable prefill to What-If Studio; generation stays an "
@@ -370,21 +370,21 @@ def _render_actions() -> None:
     columns = st.columns(4)
     with columns[0]:
         if st.button("Open Analyst", key="recommendation_agent_open_analyst", width="stretch"):
-            st.switch_page("app_pages/analyst.py")
+            switch_to_script("app_pages/analyst.py")
     with columns[1]:
         if st.button(
             "Open Next Investigation",
             key="recommendation_agent_open_next",
             width="stretch",
         ):
-            st.switch_page("app_pages/next_investigation.py")
+            switch_to_script("app_pages/next_investigation.py")
     with columns[2]:
         if st.button(
             "Open Decision Safety",
             key="recommendation_agent_open_decision_safety",
             width="stretch",
         ):
-            st.switch_page("app_pages/platform_decision_safety.py")
+            switch_to_script("app_pages/platform_decision_safety.py")
     with columns[3]:
         navigation_button(
             st.button,

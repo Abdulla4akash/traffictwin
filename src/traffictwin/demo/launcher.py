@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from traffictwin.demo.workspace import initialise_workspace, workspace_status
+from traffictwin.ui.workbench import ENTRYPOINT
 
 
 @dataclass(frozen=True)
@@ -27,7 +28,12 @@ GROUPED_NAVIGATION_LOCK_ENV = "TRAFFICTWIN_GROUPED_NAVIGATION_LOCK"
 
 
 def launch_workspace(
-    path: str | Path, *, dry_run: bool = False, port: int | None = None
+    path: str | Path,
+    *,
+    dry_run: bool = False,
+    port: int | None = None,
+    starter: bool = False,
+    headless: bool = False,
 ) -> LaunchPlan:
     """Initialise if needed and launch Streamlit against the demo workspace.
 
@@ -42,18 +48,31 @@ def launch_workspace(
         msg = f"port must be between {MIN_LAUNCH_PORT} and {MAX_LAUNCH_PORT}: {port}"
         raise ValueError(msg)
     if not workspace.exists() or not (workspace / "workspace.yaml").exists():
-        initialise_workspace(workspace)
+        initialise_workspace(workspace, starter=starter)
     status = workspace_status(workspace)
-    if not status.valid_workspace:
-        msg = f"workspace is not valid: {workspace}"
-        raise ValueError(msg)
-    app_path = Path(__file__).resolve().parents[1] / "ui" / "app.py"
-    env = os.environ.copy()
-    env["TRAFFICTWIN_WORKSPACE_PATH"] = str(workspace)
-    env["TRAFFICTWIN_REGISTRY_PATH"] = str(workspace / "registry.sqlite")
-    env["TRAFFICTWIN_FIXTURE_PATH"] = str(workspace / "bundles")
-    env[GROUPED_NAVIGATION_LOCK_ENV] = "1"
-    command = [sys.executable, "-m", "streamlit", "run", str(app_path)]
+    if not status.valid_workspace or not status.registry_path.is_file():
+        reason = ", ".join(status.messages) or "invalid demo"
+        raise ValueError(f"Cannot open {workspace} ({reason}). Choose a new directory.")
+    app_path = ENTRYPOINT
+    # The demo runs locally. Suppress automatic discovery of internal modules in
+    # ui/pages while the explicit router loads, including outside a source checkout.
+    command = [
+        sys.executable,
+        "-m",
+        "streamlit",
+        "run",
+        str(app_path),
+        "--server.address",
+        "127.0.0.1",
+        "--browser.gatherUsageStats",
+        "false",
+        "--client.showSidebarNavigation",
+        "false",
+        "--client.toolbarMode",
+        "minimal",
+    ]
+    if headless:
+        command.extend(["--server.headless", "true"])
     if port is not None:
         command.extend(["--server.port", str(port)])
     plan = LaunchPlan(
@@ -68,5 +87,20 @@ def launch_workspace(
         },
     )
     if not dry_run:
-        subprocess.run(command, env=env, check=False)  # noqa: S603 - fixed argv, no shell.
+        run_launch_plan(plan)
     return plan
+
+
+def run_launch_plan(plan: LaunchPlan) -> None:
+    """Start Streamlit after the CLI has printed its instructions."""
+
+    env = {**os.environ, **plan.environment}
+    # An example must never activate a source configured in the parent shell.
+    for key in ("BODS_API_KEY", "NATIONAL_HIGHWAYS_API_KEY", "TRAFFICTWIN_TOS_DATA_PATH"):
+        env.pop(key, None)
+    result = subprocess.run(plan.command, env=env, check=False)  # noqa: S603 - fixed argv, no shell
+    if result.returncode:
+        raise RuntimeError(
+            f"Streamlit exited with status {result.returncode}. "
+            "If the port is in use, try --port 8502."
+        )

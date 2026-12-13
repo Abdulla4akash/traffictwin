@@ -78,6 +78,7 @@ from traffictwin.release.durable_workspace import (
     V07DurableWorkspaceError,
     load_durable_workspace_receipt,
 )
+from traffictwin.ui.workbench import ENTRYPOINT
 
 REAL_WORKSPACE_RUN_SCHEMA_VERSION: Literal["traffictwin.real-workspace-run.v1"] = (
     "traffictwin.real-workspace-run.v1"
@@ -639,7 +640,7 @@ def _loopback_port_available(host: str, port: int) -> bool:
 
 
 def _application_path() -> Path:
-    return Path(__file__).resolve().parents[1] / "ui" / "app.py"
+    return ENTRYPOINT
 
 
 def _fixed_streamlit_command() -> tuple[str, ...]:

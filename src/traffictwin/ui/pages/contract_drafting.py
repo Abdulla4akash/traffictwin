@@ -20,6 +20,8 @@ from traffictwin.contract_drafting.service import (
     export_report_json,
     prepare_handoff,
 )
+from traffictwin.ui.demo_workspace_service import resolve_effective_demo_paths
+from traffictwin.ui.services.examples import example_paths
 from traffictwin.ui.state import UiConfig
 
 SESSION_REPORT = "cda_report"
@@ -30,10 +32,7 @@ def _empty_state() -> None:
     st.info(
         "No samples profiled yet. Provide 2–20 local tabular sample paths "
         "(CSV, CSV.GZ, or flat Parquet) under the workspace, then select "
-        "`Profile samples`. Synthetic fixtures at "
-        "`tests/fixtures/bundles/baseline_valid/tasks.csv` and "
-        "`tests/fixtures/bundles/variation_valid/tasks.csv` can be used to "
-        "explore the workflow."
+        "`Profile samples`. Use the two synthetic example task files to try the workflow."
     )
     st.caption(
         "Supported: plain CSV, gzip CSV (.csv.gz), flat scalar Parquet. "
@@ -41,7 +40,7 @@ def _empty_state() -> None:
     )
 
 
-def render(config: UiConfig) -> None:  # noqa: ARG001
+def render(config: UiConfig) -> None:
     """Render the Contract Drafting Assistant page."""
     # Authoritative H1 — required for page quality
     st.title("Contract Drafting Assistant")
@@ -75,8 +74,10 @@ def render(config: UiConfig) -> None:  # noqa: ARG001
 
     # Keep inputs in session state for AppTest determinism — two distinct
     # verified-existing bundled fixtures so first click is valid.
-    default_sample_a = "tests/fixtures/bundles/baseline_valid/tasks.csv"
-    default_sample_b = "tests/fixtures/bundles/variation_valid/tasks.csv"
+    workspace, _registry = resolve_effective_demo_paths(config)
+    baseline, variation = example_paths(workspace, config.default_fixture_path)
+    default_sample_a = str(baseline / "tasks.csv")
+    default_sample_b = str(variation / "tasks.csv")
     raw_text = st.text_area(
         "Sample paths (2–20, one per line)",
         value=str(

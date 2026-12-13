@@ -103,35 +103,20 @@ def _seed_widgets_from_draft(draft: ChallengeWhatIfDraft) -> None:
 
 def render(config: UiConfig) -> None:
     render_page_header(st.session_state.get("_active_ui_page", UiPage.WHATIF_STUDIO))
-    badge_row(["SYNTHETIC", "DETERMINISTIC", "LOCAL", "NOT_MANCHESTER"])
-    st.info(STUDIO_EVIDENCE_SENTENCE)
+    badge_row(["SYNTHETIC", "LOCAL"])
     st.caption(
-        "This studio generates a deterministic synthetic baseline and intervention through "
-        "TrafficTwin's local generator. It does not run SUMO, VEC, a provider feed or an "
-        "admitted research campaign. "
-        "Every surface is labelled synthetic and not Manchester observation, not a live "
-        "traffic forecast, not SUMO or VEC execution, not research admission."
+        "Choose a scenario and adjust the variation. Preview the inputs or generate both runs."
     )
-    with st.container(border=True):
-        st.markdown(
-            f"{badge_markdown('synthetic')} **What-If Studio** creates validated "
-            "baseline/variation bundles, registers the pair, and continues to Compare. "
-            f"{badge_markdown('draft')} **Platform → What-If Composer** predicts from "
-            "bounded existing fits and drafts unsigned research campaigns; it cannot "
-            "approve or execute campaigns."
-        )
+    effective_workspace_path, effective_registry_path = resolve_effective_demo_paths(config)
+    with st.expander("How this works and where files go", icon=":material/info:"):
+        st.info(STUDIO_EVIDENCE_SENTENCE)
         st.caption(
-            "Do not confuse these pages: Studio is deterministic local synthetic generation "
-            "(software evidence); Composer is prediction from a surrogate fit plus draft campaign."
+            "What-If Studio uses deterministic local synthetic generation. "
+            "What-If Composer predicts from existing fits and prepares a draft for review. "
+            "Neither provides a live traffic forecast."
         )
-
-    workspace, registry = resolve_effective_demo_paths(config)
-    effective_workspace_path = workspace
-    effective_registry_path = registry
-
-    st.caption(
-        f"Active workspace: `{effective_workspace_path}` | Registry: `{effective_registry_path}`"
-    )
+        st.caption(f"Workspace · `{effective_workspace_path or 'local default'}`")
+        st.caption(f"Registry · `{effective_registry_path}`")
 
     # --- Ensure defaults and challenge prefill (stable keyed widget state) ---
     _ensure_whatif_widget_defaults()
@@ -209,156 +194,150 @@ def render(config: UiConfig) -> None:
     if st.session_state[WHATIF_WIDGET_KEYS["policy_profile"]] not in policy_options:
         st.session_state[WHATIF_WIDGET_KEYS["policy_profile"]] = policy_options[0]
     with st.form("whatif_form"):
-        section_header("Stage 1 · choose baseline", "Existing supported synthetic preset.")
         baseline_preset = st.selectbox(
             "Baseline preset",
             presets,
             key=WHATIF_WIDGET_KEYS["baseline_preset"],
         )
-        st.caption(
-            f"Baseline preset `{st.session_state[WHATIF_WIDGET_KEYS['baseline_preset']]}` "
-            "is a deterministic synthetic starting point. Nothing is executed yet."
+        demand, event, infrastructure, mix, identity = st.tabs(
+            ["Demand", "Incident", "Infrastructure", "Task mix", "Run details"]
         )
+        with demand:
+            c1, c2, c3 = st.columns(3)
+            congestion_multiplier = c1.number_input(
+                "Congestion multiplier",
+                min_value=float(WHATIF_CONTROL_SPEC["congestion_multiplier"]["min"]),
+                max_value=float(WHATIF_CONTROL_SPEC["congestion_multiplier"]["max"]),
+                step=float(WHATIF_CONTROL_SPEC["congestion_multiplier"]["step"] or 0.05),
+                key=WHATIF_WIDGET_KEYS["congestion_multiplier"],
+            )
+            vehicle_count = c2.number_input(
+                "Vehicle count",
+                min_value=int(WHATIF_CONTROL_SPEC["vehicle_count"]["min"]),
+                step=1,
+                key=WHATIF_WIDGET_KEYS["vehicle_count"],
+            )
+            task_arrival_rate = c3.number_input(
+                "Task arrival rate",
+                min_value=float(WHATIF_CONTROL_SPEC["task_arrival_rate"]["min"]),
+                step=float(WHATIF_CONTROL_SPEC["task_arrival_rate"]["step"] or 0.01),
+                format="%.3f",
+                key=WHATIF_WIDGET_KEYS["task_arrival_rate"],
+            )
 
-        section_header("Pair identity", "Stable pair identifier and experiment grouping.")
-        cols = st.columns(2)
-        pair_name = cols[0].text_input(
-            "Pair name (sanitised, e.g. congestion-pulse)",
-            key=WHATIF_WIDGET_KEYS["pair_name"],
-        )
-        experiment_id = cols[1].text_input(
-            "Experiment ID",
-            key=WHATIF_WIDGET_KEYS["experiment_id"],
-        )
-        baseline_seed = st.number_input(
-            "Baseline random seed",
-            min_value=WHATIF_CONTROL_SPEC["baseline_random_seed"]["min"],
-            step=1,
-            key=WHATIF_WIDGET_KEYS["baseline_random_seed"],
-        )
+            st.caption("The incident and infrastructure settings also affect the variation.")
+        with event:
+            c1, c2, c3, c4 = st.columns(4)
+            incident_enabled = c1.checkbox(
+                "Enable synthetic incident/event",
+                key=WHATIF_WIDGET_KEYS["incident_enabled"],
+            )
+            incident_type = c2.text_input(
+                "Event type",
+                key=WHATIF_WIDGET_KEYS["incident_type"],
+            )
+            incident_location = c3.text_input(
+                "Location",
+                key=WHATIF_WIDGET_KEYS["incident_location"],
+            )
+            incident_severity = c4.text_input(
+                "Severity",
+                key=WHATIF_WIDGET_KEYS["incident_severity"],
+            )
+            c1, c2, c3, c4 = st.columns(4)
+            incident_start = c1.number_input(
+                "Start time (s)",
+                min_value=float(WHATIF_CONTROL_SPEC["incident_start_s"]["min"]),
+                key=WHATIF_WIDGET_KEYS["incident_start_s"],
+            )
+            incident_duration = c2.number_input(
+                "Duration (s)",
+                min_value=float(WHATIF_CONTROL_SPEC["incident_duration_s"]["min"]),
+                key=WHATIF_WIDGET_KEYS["incident_duration_s"],
+            )
+            lanes_closed = c3.number_input(
+                "Lanes closed",
+                min_value=int(WHATIF_CONTROL_SPEC["lanes_closed"]["min"]),
+                step=1,
+                key=WHATIF_WIDGET_KEYS["lanes_closed"],
+            )
+            event_demand_multiplier = c4.number_input(
+                "Event demand multiplier",
+                min_value=float(WHATIF_CONTROL_SPEC["event_demand_multiplier"]["min"]),
+                step=float(WHATIF_CONTROL_SPEC["event_demand_multiplier"]["step"] or 0.1),
+                key=WHATIF_WIDGET_KEYS["event_demand_multiplier"],
+            )
 
-        section_header(
-            "Stage 2 · define variation",
-            "Closed intervention set; unchanged fields remain byte-consistent "
-            "where the generator permits.",
-        )
-        st.caption(
-            "Edit a small closed set of intervention parameters. Only changed "
-            "fields will appear in the ledger."
-        )
+        with infrastructure:
+            c1, c2, c3 = st.columns(3)
+            rsu_count = c1.number_input(
+                "RSU count",
+                min_value=int(WHATIF_CONTROL_SPEC["rsu_count"]["min"]),
+                step=1,
+                key=WHATIF_WIDGET_KEYS["rsu_count"],
+            )
+            rsu_capacity = c2.number_input(
+                "RSU capacity",
+                min_value=float(WHATIF_CONTROL_SPEC["rsu_capacity"]["min"]),
+                key=WHATIF_WIDGET_KEYS["rsu_capacity"],
+            )
+            policy_profile = c3.selectbox(
+                "Synthetic policy profile",
+                policy_options,
+                key=WHATIF_WIDGET_KEYS["policy_profile"],
+            )
 
-        st.markdown("**Incident / event**")
-        c1, c2, c3, c4 = st.columns(4)
-        incident_enabled = c1.checkbox(
-            "Enable synthetic incident/event",
-            key=WHATIF_WIDGET_KEYS["incident_enabled"],
-        )
-        incident_type = c2.text_input(
-            "Event type",
-            key=WHATIF_WIDGET_KEYS["incident_type"],
-        )
-        incident_location = c3.text_input(
-            "Location",
-            key=WHATIF_WIDGET_KEYS["incident_location"],
-        )
-        incident_severity = c4.text_input(
-            "Severity",
-            key=WHATIF_WIDGET_KEYS["incident_severity"],
-        )
-        c1, c2, c3, c4 = st.columns(4)
-        incident_start = c1.number_input(
-            "Start time (s)",
-            min_value=float(WHATIF_CONTROL_SPEC["incident_start_s"]["min"]),
-            key=WHATIF_WIDGET_KEYS["incident_start_s"],
-        )
-        incident_duration = c2.number_input(
-            "Duration (s)",
-            min_value=float(WHATIF_CONTROL_SPEC["incident_duration_s"]["min"]),
-            key=WHATIF_WIDGET_KEYS["incident_duration_s"],
-        )
-        lanes_closed = c3.number_input(
-            "Lanes closed",
-            min_value=int(WHATIF_CONTROL_SPEC["lanes_closed"]["min"]),
-            step=1,
-            key=WHATIF_WIDGET_KEYS["lanes_closed"],
-        )
-        event_demand_multiplier = c4.number_input(
-            "Event demand multiplier",
-            min_value=float(WHATIF_CONTROL_SPEC["event_demand_multiplier"]["min"]),
-            step=float(WHATIF_CONTROL_SPEC["event_demand_multiplier"]["step"] or 0.1),
-            key=WHATIF_WIDGET_KEYS["event_demand_multiplier"],
-        )
+            st.caption(
+                "RSU stands for roadside unit. Capacity here is a synthetic scenario setting."
+            )
+        with mix:
+            st.caption("Task shares must add up to 1.")
+            c1, c2, c3 = st.columns(3)
+            task_t1 = c1.number_input(
+                "T1 share",
+                min_value=float(WHATIF_CONTROL_SPEC["task_mix_t1"]["min"]),
+                max_value=float(WHATIF_CONTROL_SPEC["task_mix_t1"]["max"]),
+                step=float(WHATIF_CONTROL_SPEC["task_mix_t1"]["step"] or 0.05),
+                key=WHATIF_WIDGET_KEYS["task_mix_t1"],
+            )
+            task_t2 = c2.number_input(
+                "T2 share",
+                min_value=float(WHATIF_CONTROL_SPEC["task_mix_t2"]["min"]),
+                max_value=float(WHATIF_CONTROL_SPEC["task_mix_t2"]["max"]),
+                step=float(WHATIF_CONTROL_SPEC["task_mix_t2"]["step"] or 0.05),
+                key=WHATIF_WIDGET_KEYS["task_mix_t2"],
+            )
+            task_t3 = c3.number_input(
+                "T3 share",
+                min_value=float(WHATIF_CONTROL_SPEC["task_mix_t3"]["min"]),
+                max_value=float(WHATIF_CONTROL_SPEC["task_mix_t3"]["max"]),
+                step=float(WHATIF_CONTROL_SPEC["task_mix_t3"]["step"] or 0.05),
+                key=WHATIF_WIDGET_KEYS["task_mix_t3"],
+            )
 
-        st.markdown("**Demand / congestion**")
-        c1, c2, c3 = st.columns(3)
-        congestion_multiplier = c1.number_input(
-            "Congestion multiplier",
-            min_value=float(WHATIF_CONTROL_SPEC["congestion_multiplier"]["min"]),
-            max_value=float(WHATIF_CONTROL_SPEC["congestion_multiplier"]["max"]),
-            step=float(WHATIF_CONTROL_SPEC["congestion_multiplier"]["step"] or 0.05),
-            key=WHATIF_WIDGET_KEYS["congestion_multiplier"],
-        )
-        vehicle_count = c2.number_input(
-            "Vehicle count",
-            min_value=int(WHATIF_CONTROL_SPEC["vehicle_count"]["min"]),
-            step=1,
-            key=WHATIF_WIDGET_KEYS["vehicle_count"],
-        )
-        task_arrival_rate = c3.number_input(
-            "Task arrival rate",
-            min_value=float(WHATIF_CONTROL_SPEC["task_arrival_rate"]["min"]),
-            step=float(WHATIF_CONTROL_SPEC["task_arrival_rate"]["step"] or 0.01),
-            format="%.3f",
-            key=WHATIF_WIDGET_KEYS["task_arrival_rate"],
-        )
-
-        st.markdown("**Task mix (must sum to 1.0)**")
-        c1, c2, c3 = st.columns(3)
-        task_t1 = c1.number_input(
-            "T1 share",
-            min_value=float(WHATIF_CONTROL_SPEC["task_mix_t1"]["min"]),
-            max_value=float(WHATIF_CONTROL_SPEC["task_mix_t1"]["max"]),
-            step=float(WHATIF_CONTROL_SPEC["task_mix_t1"]["step"] or 0.05),
-            key=WHATIF_WIDGET_KEYS["task_mix_t1"],
-        )
-        task_t2 = c2.number_input(
-            "T2 share",
-            min_value=float(WHATIF_CONTROL_SPEC["task_mix_t2"]["min"]),
-            max_value=float(WHATIF_CONTROL_SPEC["task_mix_t2"]["max"]),
-            step=float(WHATIF_CONTROL_SPEC["task_mix_t2"]["step"] or 0.05),
-            key=WHATIF_WIDGET_KEYS["task_mix_t2"],
-        )
-        task_t3 = c3.number_input(
-            "T3 share",
-            min_value=float(WHATIF_CONTROL_SPEC["task_mix_t3"]["min"]),
-            max_value=float(WHATIF_CONTROL_SPEC["task_mix_t3"]["max"]),
-            step=float(WHATIF_CONTROL_SPEC["task_mix_t3"]["step"] or 0.05),
-            key=WHATIF_WIDGET_KEYS["task_mix_t3"],
-        )
-
-        st.markdown("**Infrastructure / policy**")
-        c1, c2, c3 = st.columns(3)
-        rsu_count = c1.number_input(
-            "RSU count",
-            min_value=int(WHATIF_CONTROL_SPEC["rsu_count"]["min"]),
-            step=1,
-            key=WHATIF_WIDGET_KEYS["rsu_count"],
-        )
-        rsu_capacity = c2.number_input(
-            "RSU capacity",
-            min_value=float(WHATIF_CONTROL_SPEC["rsu_capacity"]["min"]),
-            key=WHATIF_WIDGET_KEYS["rsu_capacity"],
-        )
-        policy_profile = c3.selectbox(
-            "Synthetic policy profile",
-            policy_options,
-            key=WHATIF_WIDGET_KEYS["policy_profile"],
-        )
+        with identity:
+            cols = st.columns(2)
+            pair_name = cols[0].text_input(
+                "Pair name (sanitised, e.g. congestion-pulse)",
+                key=WHATIF_WIDGET_KEYS["pair_name"],
+            )
+            experiment_id = cols[1].text_input(
+                "Experiment ID",
+                key=WHATIF_WIDGET_KEYS["experiment_id"],
+            )
+            baseline_seed = st.number_input(
+                "Baseline random seed",
+                min_value=WHATIF_CONTROL_SPEC["baseline_random_seed"]["min"],
+                step=1,
+                key=WHATIF_WIDGET_KEYS["baseline_random_seed"],
+            )
 
         # Two submit buttons operating on the same current form values
         cols = st.columns(2)
-        preview_submitted = cols[0].form_submit_button("Preview changed ledger")
-        generate_submitted = cols[1].form_submit_button("Generate comparison")
+        preview_submitted = cols[0].form_submit_button("Preview changed ledger", width="stretch")
+        generate_submitted = cols[1].form_submit_button(
+            "Generate comparison", type="primary", width="stretch"
+        )
 
     # Build request from widget return values (post-form, reflect session_state)
     def _build_request() -> WhatIfPairRequest | ServiceError:
@@ -400,10 +379,10 @@ def render(config: UiConfig) -> None:
             st.code(request.detail)
         return
 
-    # Stage 3: changed-parameter ledger preview (always based on current submitted values)
+    result_slot = st.container()
     section_header(
-        "Stage 3 · review changed parameters",
-        "Deterministic ledger: every meaningful change, ordered, no unchanged rows, no LLM prose.",
+        "Changed inputs",
+        "The preview uses the last submitted settings. Select Preview changed ledger after edits.",
     )
     ledger = preview_whatif_ledger_for_ui(request)
     if isinstance(ledger, ServiceError):
@@ -423,7 +402,7 @@ def render(config: UiConfig) -> None:
             )
             can_generate = False
         else:
-            st.success(f"{len(ledger)} changed field(s) — preview is deterministic and ordered.")
+            st.caption(f"{len(ledger)} changes from the baseline")
             rows = [
                 {
                     "field_path": p.field_path,
@@ -448,17 +427,6 @@ def render(config: UiConfig) -> None:
                 mime="application/json",
             )
             can_generate = True
-
-    # Stage 4: generate (uses same submitted values; no stale read)
-    section_header(
-        "Stage 4 · generate comparison",
-        "Stages and validates both bundles, publishes only when the complete pair "
-        "succeeds, registers both, sets selected paths.",
-    )
-    st.caption(
-        "One click generates the complete pair. No manual import, no YAML "
-        "editing, no terminal, no restart."
-    )
 
     # Handle Generate submission from the same form
     if generate_submitted:
@@ -600,133 +568,139 @@ def render(config: UiConfig) -> None:
                     else:
                         _challenge_note = f" Generated from supported fields of {cid}."
                 _challenge_for_receipt = gen_ctx  # truthy marker
-            st.success(
-                f"What-if pair {status_label}: `{receipt.pair_id}` · "
-                f"request fingerprint `{receipt.request_fingerprint[:12]}`"
-                + (_challenge_note or "")
-            )
-            if _challenge_note and isinstance(gen_ctx, dict):
-                cid = str(gen_ctx.get("challenge_id"))
-                mapped = int(gen_ctx.get("supported_count") or 0)
-                unsup = int(gen_ctx.get("unsupported_count") or 0)
-                edited = bool(gen_ctx.get("user_edited"))
-                if unsup > 0:
-                    if edited:
-                        st.warning(
-                            f"Started from the supported subset of {cid} — "
-                            f"{mapped} field(s) mapped, {unsup} field(s) not "
-                            f"representable by current What-If controls; "
-                            f"user edits were applied before generation. "
-                            f"User-editable What-If values and the generated "
-                            f"ledger are authoritative. "
-                            f"This is not exact execution of the original challenge."
-                        )
-                    else:
-                        st.warning(
-                            f"Generated a What-If pair prepared from the supported subset of "
-                            f"{cid} — "
-                            f"{mapped} field(s) mapped, "
-                            f"{unsup} field(s) not "
-                            f"representable by current What-If controls. "
-                            f"This is not exact execution of the original challenge."
-                        )
-                else:
-                    if edited:
-                        st.info(
-                            f"Started from the supported {cid} prefill "
-                            f"({mapped} field(s)); user-editable What-If values and the "
-                            f"generated ledger are authoritative."
-                        )
-                    else:
-                        st.info(
-                            f"Generated a What-If pair prepared from "
-                            f"{mapped} "
-                            f"supported field(s) of {cid}."
-                        )
-            with st.container(border=True):
-                st.markdown(f"{badge_markdown('synthetic')} **Pair receipt** · `{receipt.pair_id}`")
-                cols = st.columns(3)
-                cols[0].metric("Experiment", receipt.experiment_id)
-                cols[1].metric("Baseline scenario", receipt.baseline_scenario_id)
-                cols[2].metric("Variation scenario", receipt.variation_scenario_id)
-                cols2 = st.columns(3)
-                cols2[0].metric("Baseline bundle", receipt.baseline_bundle_id or "—")
-                cols2[1].metric("Variation bundle", receipt.variation_bundle_id or "—")
-                cols2[2].metric("Validation", receipt.validation_standing)
-                st.caption(f"Baseline path: `{receipt.baseline_bundle_path}`")
-                st.caption(f"Variation path: `{receipt.variation_bundle_path}`")
-                st.caption(
-                    f"Pair fingerprint: `{receipt.pair_fingerprint[:12]}` · "
-                    f"Synthetic: {', '.join(receipt.evidence_labels[:3])}"
+            with result_slot:
+                st.subheader("Last generated comparison")
+                st.success(
+                    f"What-if pair {status_label}: `{receipt.pair_id}` · "
+                    f"request fingerprint `{receipt.request_fingerprint[:12]}`"
+                    + (_challenge_note or "")
                 )
-                st.caption(STUDIO_EVIDENCE_SENTENCE)
-                if receipt.warnings:
-                    st.warning("\n".join(receipt.warnings))
-                if receipt.changed_parameters:
-                    st.markdown("**Changed-parameter ledger (from receipt)**")
-                    rows = [
-                        {
-                            "field_path": p.field_path,
-                            "baseline": str(p.baseline_value),
-                            "variation": str(p.variation_value),
-                        }
-                        for p in receipt.changed_parameters
-                    ]
-                    st.dataframe(
-                        rows,
-                        hide_index=True,
+                if _challenge_note and isinstance(gen_ctx, dict):
+                    cid = str(gen_ctx.get("challenge_id"))
+                    mapped = int(gen_ctx.get("supported_count") or 0)
+                    unsup = int(gen_ctx.get("unsupported_count") or 0)
+                    edited = bool(gen_ctx.get("user_edited"))
+                    if unsup > 0:
+                        if edited:
+                            st.warning(
+                                f"Started from the supported subset of {cid} — "
+                                f"{mapped} field(s) mapped, {unsup} field(s) not "
+                                f"representable by current What-If controls; "
+                                f"user edits were applied before generation. "
+                                f"User-editable What-If values and the generated "
+                                f"ledger are authoritative. "
+                                f"This is not exact execution of the original challenge."
+                            )
+                        else:
+                            st.warning(
+                                f"Generated a What-If pair prepared from the supported subset of "
+                                f"{cid} — "
+                                f"{mapped} field(s) mapped, "
+                                f"{unsup} field(s) not "
+                                f"representable by current What-If controls. "
+                                f"This is not exact execution of the original challenge."
+                            )
+                    else:
+                        if edited:
+                            st.info(
+                                f"Started from the supported {cid} prefill "
+                                f"({mapped} field(s)); user-editable What-If values and the "
+                                f"generated ledger are authoritative."
+                            )
+                        else:
+                            st.info(
+                                f"Generated a What-If pair prepared from "
+                                f"{mapped} "
+                                f"supported field(s) of {cid}."
+                            )
+                c1, c2, c3 = st.columns(3)
+                with c1:
+                    st.button(
+                        "Open Compare (pre-filled)",
+                        key="whatif_open_compare",
+                        type="primary",
                         width="stretch",
-                        column_config=table_column_config(rows),
+                        on_click=_open_generated_comparison,
+                        args=(
+                            receipt.baseline_bundle_path or "",
+                            receipt.variation_bundle_path or "",
+                        ),
                     )
-                with st.expander("Advanced: full receipt JSON"):
-                    st.json(receipt.model_dump(mode="json"))
-                # Portable download must not expose absolute local paths
-                portable_receipt = receipt_to_portable_dict(
-                    receipt,
-                    workspace_path=Path(effective_workspace_path)
-                    if effective_workspace_path
-                    else None,
-                )
-                st.download_button(
-                    "Download pair receipt JSON",
-                    data=json.dumps(portable_receipt, indent=2, sort_keys=True),
-                    file_name=f"{receipt.pair_id}_receipt.json",
-                    mime="application/json",
-                )
-                st.download_button(
-                    "Download ledger JSON",
-                    data=json.dumps(
-                        [p.model_dump(mode="json") for p in receipt.changed_parameters],
-                        indent=2,
-                        sort_keys=True,
-                    ),
-                    file_name=f"{receipt.pair_id}_ledger.json",
-                    mime="application/json",
-                )
-            st.info(
-                "Next: open Compare to inspect deterministic comparable output, "
-                "or inspect either Run Overview. Compare will be pre-filled "
-                "with this pair."
-            )
-            c1, c2, c3 = st.columns(3)
-            with c1:
-                st.button(
-                    "Open Compare (pre-filled)",
-                    key="whatif_open_compare",
-                    on_click=_open_generated_comparison,
-                    args=(receipt.baseline_bundle_path or "", receipt.variation_bundle_path or ""),
-                )
-            with c2:
-                st.button(
-                    "Inspect baseline Run Overview",
-                    key="whatif_inspect_baseline",
-                    on_click=_inspect_generated_run,
-                    args=(receipt.baseline_bundle_path or "",),
-                )
-            with c3:
-                st.button(
-                    "Inspect variation Run Overview",
-                    key="whatif_inspect_variation",
-                    on_click=_inspect_generated_run,
-                    args=(receipt.variation_bundle_path or "",),
-                )
+                with c2:
+                    st.button(
+                        "Inspect baseline Run Overview",
+                        key="whatif_inspect_baseline",
+                        width="stretch",
+                        on_click=_inspect_generated_run,
+                        args=(receipt.baseline_bundle_path or "",),
+                    )
+                with c3:
+                    st.button(
+                        "Inspect variation Run Overview",
+                        key="whatif_inspect_variation",
+                        width="stretch",
+                        on_click=_inspect_generated_run,
+                        args=(receipt.variation_bundle_path or "",),
+                    )
+                with st.expander("Pair receipt and downloads", icon=":material/receipt_long:"):
+                    st.markdown(
+                        f"{badge_markdown('synthetic')} **Pair receipt** · `{receipt.pair_id}`"
+                    )
+                    cols = st.columns(3)
+                    cols[0].metric("Experiment", receipt.experiment_id)
+                    cols[1].metric("Baseline scenario", receipt.baseline_scenario_id)
+                    cols[2].metric("Variation scenario", receipt.variation_scenario_id)
+                    cols2 = st.columns(3)
+                    cols2[0].metric("Baseline bundle", receipt.baseline_bundle_id or "—")
+                    cols2[1].metric("Variation bundle", receipt.variation_bundle_id or "—")
+                    cols2[2].metric("Validation", receipt.validation_standing)
+                    st.caption(f"Baseline path: `{receipt.baseline_bundle_path}`")
+                    st.caption(f"Variation path: `{receipt.variation_bundle_path}`")
+                    st.caption(
+                        f"Pair fingerprint: `{receipt.pair_fingerprint[:12]}` · "
+                        f"Synthetic: {', '.join(receipt.evidence_labels[:3])}"
+                    )
+                    st.caption(STUDIO_EVIDENCE_SENTENCE)
+                    if receipt.warnings:
+                        st.warning("\n".join(receipt.warnings))
+                    if receipt.changed_parameters:
+                        st.markdown("**Changed-parameter ledger (from receipt)**")
+                        rows = [
+                            {
+                                "field_path": p.field_path,
+                                "baseline": str(p.baseline_value),
+                                "variation": str(p.variation_value),
+                            }
+                            for p in receipt.changed_parameters
+                        ]
+                        st.dataframe(
+                            rows,
+                            hide_index=True,
+                            width="stretch",
+                            column_config=table_column_config(rows),
+                        )
+                    with st.expander("Advanced: full receipt JSON"):
+                        st.json(receipt.model_dump(mode="json"))
+                    # Portable download must not expose absolute local paths
+                    portable_receipt = receipt_to_portable_dict(
+                        receipt,
+                        workspace_path=Path(effective_workspace_path)
+                        if effective_workspace_path
+                        else None,
+                    )
+                    st.download_button(
+                        "Download pair receipt JSON",
+                        data=json.dumps(portable_receipt, indent=2, sort_keys=True),
+                        file_name=f"{receipt.pair_id}_receipt.json",
+                        mime="application/json",
+                    )
+                    st.download_button(
+                        "Download ledger JSON",
+                        data=json.dumps(
+                            [p.model_dump(mode="json") for p in receipt.changed_parameters],
+                            indent=2,
+                            sort_keys=True,
+                        ),
+                        file_name=f"{receipt.pair_id}_ledger.json",
+                        mime="application/json",
+                    )

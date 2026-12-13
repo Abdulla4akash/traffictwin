@@ -217,6 +217,7 @@ def comparison_rows(report: ComparisonReport) -> list[dict[str, object]]:
             {
                 "metric_key": comparison.metric_key,
                 "status": comparison.status.value,
+                "unit": comparison.unit or "—",
                 "baseline": _display(comparison.baseline),
                 "variation": _display(comparison.variation),
                 "absolute_delta": _display(comparison.absolute_delta),

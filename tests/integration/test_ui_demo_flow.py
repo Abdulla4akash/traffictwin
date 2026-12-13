@@ -4,6 +4,7 @@ from importlib import import_module
 from pathlib import Path
 
 import pytest
+from tests.support.workspace_navigation import open_workspace_tool
 
 from traffictwin.demo.workspace import initialise_workspace
 from traffictwin.diagnostics.temporal import TemporalDiagnosticAnalysis
@@ -25,7 +26,7 @@ from traffictwin.ui.services import (
 def _use_legacy_router_for_navigation_integration(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Exercise the radio-driven integration suite through its explicit legacy router."""
+    """Exercise legacy compatibility when unconfigured and the protected router on workspaces."""
 
     monkeypatch.setenv("TRAFFICTWIN_V07_NAVIGATION", "legacy")
 
@@ -61,7 +62,7 @@ def test_ui_demo_flow_services(tmp_path: Path) -> None:
 
 def test_streamlit_app_starts_with_apptest() -> None:
     app_test = vars(import_module("streamlit.testing.v1"))["AppTest"]
-    app = app_test.from_file("src/traffictwin/ui/app.py")
+    app = app_test.from_file("src/traffictwin/ui/workbench/app.py")
     app.run(timeout=10)
 
     assert not app.exception
@@ -69,7 +70,7 @@ def test_streamlit_app_starts_with_apptest() -> None:
 
 def test_streamlit_provenance_page_renders_with_apptest() -> None:
     app_test = vars(import_module("streamlit.testing.v1"))["AppTest"]
-    app = app_test.from_file("src/traffictwin/ui/app.py")
+    app = app_test.from_file("src/traffictwin/ui/workbench/app.py")
     app.run(timeout=10)
     app.radio[0].set_value("Provenance Explorer").run(timeout=10)
 
@@ -88,7 +89,7 @@ def test_streamlit_provenance_page_renders_with_apptest() -> None:
 
 def test_streamlit_comparison_page_renders_difference_provenance() -> None:
     app_test = vars(import_module("streamlit.testing.v1"))["AppTest"]
-    app = app_test.from_file("src/traffictwin/ui/app.py")
+    app = app_test.from_file("src/traffictwin/ui/workbench/app.py")
     app.run(timeout=10)
     app.radio[0].set_value("Comparison").run(timeout=10)
 
@@ -109,7 +110,7 @@ def test_streamlit_comparison_page_renders_difference_provenance() -> None:
 
 def test_streamlit_diagnostics_page_retains_results_and_renders_cross_rule_analysis() -> None:
     app_test = vars(import_module("streamlit.testing.v1"))["AppTest"]
-    app = app_test.from_file("src/traffictwin/ui/app.py")
+    app = app_test.from_file("src/traffictwin/ui/workbench/app.py")
     app.run(timeout=10)
     app.radio[0].set_value("Diagnostics & Evidence").run(timeout=10)
 
@@ -124,7 +125,7 @@ def test_streamlit_diagnostics_page_retains_results_and_renders_cross_rule_analy
 
 def test_streamlit_temporal_metrics_page_computes_series_with_apptest() -> None:
     app_test = vars(import_module("streamlit.testing.v1"))["AppTest"]
-    app = app_test.from_file("src/traffictwin/ui/app.py")
+    app = app_test.from_file("src/traffictwin/ui/workbench/app.py")
     app.run(timeout=10)
     app.radio[0].set_value("Temporal Metrics").run(timeout=10)
     next(button for button in app.button if button.label == "Compute Windowed Metrics").click().run(
@@ -155,7 +156,7 @@ def test_streamlit_spatial_rsu_page_renders_contracted_synthetic_evidence(
 ) -> None:
     bundle = write_synthetic_bundle(preset_config("baseline"), tmp_path / "baseline")
     app_test = vars(import_module("streamlit.testing.v1"))["AppTest"]
-    app = app_test.from_file("src/traffictwin/ui/app.py")
+    app = app_test.from_file("src/traffictwin/ui/workbench/app.py")
     app.run(timeout=10)
     app.session_state["selected_bundle_path"] = str(bundle)
     app.radio[0].set_value("Spatial & RSU Evidence").run(timeout=10)
@@ -170,7 +171,7 @@ def test_streamlit_spatial_rsu_page_renders_contracted_synthetic_evidence(
 
 def test_streamlit_batch_bundle_controls_validate_mixed_input() -> None:
     app_test = vars(import_module("streamlit.testing.v1"))["AppTest"]
-    app = app_test.from_file("src/traffictwin/ui/app.py")
+    app = app_test.from_file("src/traffictwin/ui/workbench/app.py")
     app.run(timeout=10)
     app.radio[0].set_value("Bundle Import & Validation").run(timeout=10)
     batch_inputs = next(
@@ -193,7 +194,7 @@ def test_streamlit_batch_bundle_controls_validate_mixed_input() -> None:
 
 def test_streamlit_chunked_bundle_controls_render_validation() -> None:
     app_test = vars(import_module("streamlit.testing.v1"))["AppTest"]
-    app = app_test.from_file("src/traffictwin/ui/app.py")
+    app = app_test.from_file("src/traffictwin/ui/workbench/app.py")
     app.run(timeout=10)
     app.radio[0].set_value("Bundle Import & Validation").run(timeout=10)
     next(
@@ -215,7 +216,7 @@ def test_streamlit_chunked_bundle_controls_render_validation() -> None:
 def test_streamlit_replay_filters_are_selectable_and_persist(tmp_path: Path) -> None:
     bundle = write_synthetic_bundle(preset_config("baseline"), tmp_path / "baseline")
     app_test = vars(import_module("streamlit.testing.v1"))["AppTest"]
-    app = app_test.from_file("src/traffictwin/ui/app.py")
+    app = app_test.from_file("src/traffictwin/ui/workbench/app.py")
     app.run(timeout=10)
     app.session_state["selected_bundle_path"] = str(bundle)
     app.radio[0].set_value("Replay").run(timeout=10)
@@ -258,9 +259,9 @@ def test_streamlit_replay_opens_with_selectable_incident_demo(
     monkeypatch.setenv("TRAFFICTWIN_WORKSPACE_PATH", str(tmp_path))
 
     app_test = vars(import_module("streamlit.testing.v1"))["AppTest"]
-    app = app_test.from_file("src/traffictwin/ui/app.py")
+    app = app_test.from_file("src/traffictwin/ui/workbench/app.py")
     app.run(timeout=10)
-    app.radio[0].set_value("Replay").run(timeout=10)
+    open_workspace_tool(app, "replay")
 
     source = next(item for item in app.selectbox if item.label == "Replay dataset")
     incident = next(item for item in app.selectbox if item.label == "Incident")
@@ -293,9 +294,9 @@ def test_streamlit_triviality_page_renders_demo_analysis(
     monkeypatch.setenv("TRAFFICTWIN_REGISTRY_PATH", str(workspace / "registry.sqlite"))
     monkeypatch.setenv("TRAFFICTWIN_FIXTURE_PATH", str(workspace / "bundles"))
     app_test = vars(import_module("streamlit.testing.v1"))["AppTest"]
-    app = app_test.from_file("src/traffictwin/ui/app.py")
+    app = app_test.from_file("src/traffictwin/ui/workbench/app.py")
     app.run(timeout=10)
-    app.radio[0].set_value("Triviality & Winner Map").run(timeout=10)
+    open_workspace_tool(app, "triviality")
 
     assert not app.exception
     assert any(title.value == "Triviality & Winner Map" for title in app.title)
@@ -321,9 +322,9 @@ def test_streamlit_run_overview_renders_contract_gated_energy_family(
     monkeypatch.setenv("TRAFFICTWIN_REGISTRY_PATH", str(workspace / "registry.sqlite"))
     monkeypatch.setenv("TRAFFICTWIN_FIXTURE_PATH", str(workspace / "bundles"))
     app_test = vars(import_module("streamlit.testing.v1"))["AppTest"]
-    app = app_test.from_file("src/traffictwin/ui/app.py")
+    app = app_test.from_file("src/traffictwin/ui/workbench/app.py")
     app.run(timeout=10)
-    app.radio[0].set_value("Run Overview").run(timeout=10)
+    open_workspace_tool(app, "run-overview")
 
     energy_cards = {
         item.label: item.value
@@ -359,9 +360,9 @@ def test_streamlit_fairness_page_renders_supported_groups_and_policy(
     monkeypatch.setenv("TRAFFICTWIN_REGISTRY_PATH", str(workspace / "registry.sqlite"))
     monkeypatch.setenv("TRAFFICTWIN_FIXTURE_PATH", str(workspace / "bundles"))
     app_test = vars(import_module("streamlit.testing.v1"))["AppTest"]
-    app = app_test.from_file("src/traffictwin/ui/app.py")
+    app = app_test.from_file("src/traffictwin/ui/workbench/app.py")
     app.run(timeout=10)
-    app.radio[0].set_value("Fairness Evidence").run(timeout=10)
+    open_workspace_tool(app, "fairness")
 
     expected_cards = {
         "Vehicle-tier completion gap",
@@ -404,9 +405,9 @@ def test_streamlit_energy_page_renders_r8_controls_and_reacts(
     monkeypatch.setenv("TRAFFICTWIN_REGISTRY_PATH", str(workspace / "registry.sqlite"))
     monkeypatch.setenv("TRAFFICTWIN_FIXTURE_PATH", str(workspace / "bundles"))
     app_test = vars(import_module("streamlit.testing.v1"))["AppTest"]
-    app = app_test.from_file("src/traffictwin/ui/app.py")
+    app = app_test.from_file("src/traffictwin/ui/workbench/app.py")
     app.run(timeout=10)
-    app.radio[0].set_value("Energy Evidence").run(timeout=10)
+    open_workspace_tool(app, "energy")
 
     assert not app.exception
     assert any(title.value == "Energy Evidence" for title in app.title)
@@ -442,9 +443,9 @@ def test_streamlit_threshold_sensitivity_runs_full_r8_grid_without_persisting(
     monkeypatch.setenv("TRAFFICTWIN_REGISTRY_PATH", str(registry))
     monkeypatch.setenv("TRAFFICTWIN_FIXTURE_PATH", str(workspace / "bundles"))
     app_test = vars(import_module("streamlit.testing.v1"))["AppTest"]
-    app = app_test.from_file("src/traffictwin/ui/app.py")
+    app = app_test.from_file("src/traffictwin/ui/workbench/app.py")
     app.run(timeout=10)
-    app.radio[0].set_value("Threshold Sensitivity").run(timeout=10)
+    open_workspace_tool(app, "threshold-sensitivity")
     rule = next(item for item in app.selectbox if item.label == "Rule threshold")
     rule.set_value("R8 — completed-task energy").run(timeout=10)
     next(button for button in app.button if button.label == "Run Threshold Sweep").click().run(
@@ -472,7 +473,7 @@ def test_streamlit_threshold_sensitivity_runs_full_r8_grid_without_persisting(
 
 def test_home_starts_and_advances_guided_demo() -> None:
     app_test = vars(import_module("streamlit.testing.v1"))["AppTest"]
-    app = app_test.from_file("src/traffictwin/ui/app.py")
+    app = app_test.from_file("src/traffictwin/ui/workbench/app.py")
     app.run(timeout=10)
     next(button for button in app.button if button.label == "Start Guided Demo").click().run(
         timeout=10
@@ -512,7 +513,7 @@ def test_home_starts_and_advances_guided_demo() -> None:
 
 def test_guided_demo_tos_track_has_honest_empty_state() -> None:
     app_test = vars(import_module("streamlit.testing.v1"))["AppTest"]
-    app = app_test.from_file("src/traffictwin/ui/app.py")
+    app = app_test.from_file("src/traffictwin/ui/workbench/app.py")
     app.run(timeout=10)
     app.radio[0].set_value("Guided Demo").run(timeout=10)
     next(radio for radio in app.radio if radio.label == "Evidence track").set_value(
@@ -536,7 +537,7 @@ def test_guided_demo_tos_track_has_honest_empty_state() -> None:
 
 def test_streamlit_about_page_exposes_safe_extension_boundaries() -> None:
     app_test = vars(import_module("streamlit.testing.v1"))["AppTest"]
-    app = app_test.from_file("src/traffictwin/ui/app.py")
+    app = app_test.from_file("src/traffictwin/ui/workbench/app.py")
     app.run(timeout=10)
     app.radio[0].set_value("About").run(timeout=10)
 

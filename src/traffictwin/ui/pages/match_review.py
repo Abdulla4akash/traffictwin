@@ -12,6 +12,7 @@ from traffictwin.integration.manchester.observation_review import (
     ReviewerIdentity,
 )
 from traffictwin.ui.components.badges import badge_row
+from traffictwin.ui.demo_workspace_service import is_demo_workspace
 from traffictwin.ui.review_services import (
     CandidateBucket,
     DecisionState,
@@ -63,6 +64,12 @@ def render(config: UiConfig) -> None:
         "analyst-reviewed candidates, never supervisor or scientific approval. Filtering and "
         "sorting change presentation only; no bulk or automatic decision exists."
     )
+    if config.workspace_path is not None and is_demo_workspace(config.workspace_path):
+        st.info(
+            "This synthetic workspace has no Manchester matches to review. "
+            "Open a verified v0.7 workspace with registered matches to use this tool."
+        )
+        return
     discovered = discover_registered_review_artifacts(config.workspace_path)
     if isinstance(discovered, ReviewServiceError):
         _render_error(discovered)

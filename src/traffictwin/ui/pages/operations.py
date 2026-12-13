@@ -3,14 +3,18 @@
 from __future__ import annotations
 
 from pathlib import Path
+from time import monotonic
 from typing import cast
 
 import streamlit as st
 
+from traffictwin.canonical.tables import CanonicalTables
 from traffictwin.ui.charts import (
+    active_incident_labels,
     corridor_figure,
     infrastructure_series,
     line_figure,
+    source_series_figure,
     task_event_series,
     traffic_series,
 )
@@ -22,12 +26,12 @@ from traffictwin.ui.pages.helpers import (
     render_source_caption,
     selected_bundle_path,
 )
+from traffictwin.ui.replay_timeline import ReplayTimeline
 from traffictwin.ui.services import ReplayBundleChoice, list_replay_bundles_for_ui
 from traffictwin.ui.state import (
     ReplayClockState,
     ReplayFilters,
     UiConfig,
-    replay_clock_from_tables,
     replay_filter_options,
     replay_window_counts,
 )
@@ -43,84 +47,238 @@ FILTER_WIDGET_KEYS = (
 
 
 def render(config: UiConfig | None = None) -> None:
-    """Render historical replay operations view."""
+    """Render a transport bar over recorded samples with optional scoped filters."""
 
-    st.title("Operations View")
     current_path = selected_bundle_path()
     replay_root = _replay_root(config, current_path)
     choices = list_replay_bundles_for_ui(replay_root, current_path=current_path)
+    title, source = st.columns([1, 1], vertical_alignment="center")
+    title.title("Traffic replay")
     if choices:
-        selected_path = _render_replay_bundle_selector(choices, current_path)
-        _activate_replay_bundle(selected_path)
+        with source:
+            selected_path = _render_replay_bundle_selector(choices, current_path)
+            _activate_replay_bundle(selected_path)
     analysis = load_selected_analysis()
     if analysis is None:
         return
-    badge_row([DataMode.HISTORICAL_REPLAY.value, DataMode.SYNTHETIC.value])
-    st.caption(
-        "Historical replay of recorded synthetic/source evidence. This is not live monitoring: "
-        "the clock scrubs stored timestamps and no external feed is polled."
+    manifest = analysis.validation.manifest
+    mode = (
+        DataMode.SYNTHETIC
+        if manifest and manifest.environment.name == "synthetic"
+        else DataMode.IMPORTED
     )
+    tables = analysis.validation.canonical
+    with st.container(horizontal=True, vertical_alignment="center", gap="small"):
+        badge_row([DataMode.HISTORICAL_REPLAY.value, mode.value])
+        st.caption("Recorded samples only · not live monitoring")
+    with st.expander("Replay filters", icon=":material/tune:"):
+        filters = _render_filters(tables)
+
+    positions = ReplayTimeline.from_tables(tables, positions_only=True)
+    events = ReplayTimeline.from_tables(tables, positions_only=False)
+    if not events.timestamps:
+        st.info("This run has no recorded timestamps to replay.")
+        render_source_caption(analysis)
+        return
+
+    timeline = events
+    if len(positions.timestamps) > 1 and positions.timestamps != events.timestamps:
+        scope = st.segmented_control(
+            "Time range",
+            ["Vehicle samples", "All events"],
+            default="Vehicle samples",
+            help="All events includes trip arrivals and tasks outside the vehicle recording.",
+            label_visibility="collapsed",
+        )
+        if scope == "Vehicle samples":
+            timeline = positions
+    stored = st.session_state.get("replay_clock", {})
+    clock = timeline.restore(ReplayClockState.model_validate(stored))
+    st.session_state["replay_clock"] = clock.model_dump(mode="json")
+    # Navigation or an expensive filter change must not advance the cursor.
+    st.session_state["_replay_tick"] = monotonic()
+
+    def player() -> None:
+        # Only the transport, figure and window need periodic updates. Validation,
+        # the bundle catalogue and the full-run charts remain outside the timer.
+        with st.container(key="tt_player", gap="small", border=True):
+            _render_player(tables, timeline, filters, scheduled=clock.playing)
+
+    st.fragment(player, run_every=0.6 if clock.playing else None)()
+    _render_series(tables, filters)
     render_source_caption(analysis)
 
-    clock = replay_clock_from_tables(analysis.validation.canonical)
-    stored = st.session_state.get("replay_clock")
-    if isinstance(stored, dict):
-        clock = ReplayClockState.model_validate(stored)
-        if clock.max_timestamp_s == 0 and clock.min_timestamp_s == 0:
-            clock = replay_clock_from_tables(analysis.validation.canonical)
 
-    st.subheader("Replay clock")
-    cols = st.columns(4)
-    cols[0].metric("Current timestamp", f"{clock.current_timestamp_s:.1f} s")
-    cols[1].metric("First timestamp", f"{clock.min_timestamp_s:.1f} s")
-    cols[2].metric("Final timestamp", f"{clock.max_timestamp_s:.1f} s")
-    speed = cols[3].selectbox(
-        "Playback speed",
-        PLAYBACK_SPEEDS,
-        index=_speed_index(clock.playback_speed),
-        format_func=lambda value: f"{value:g}x",
+def _seek(key: str) -> None:
+    clock = ReplayClockState.model_validate(st.session_state["replay_clock"])
+    updated = clock.scrub(float(st.session_state[key])).pause()
+    st.session_state["replay_clock"] = updated.model_dump(mode="json")
+
+
+def _step_frame(timeline: ReplayTimeline, forward: bool) -> None:
+    clock = ReplayClockState.model_validate(st.session_state["replay_clock"])
+    updated = timeline.step(clock, forward=forward)
+    st.session_state["replay_clock"] = updated.model_dump(mode="json")
+
+
+def _render_player(
+    tables: CanonicalTables, timeline: ReplayTimeline, filters: ReplayFilters, *, scheduled: bool
+) -> None:
+    clock = ReplayClockState.model_validate(st.session_state["replay_clock"])
+    now = monotonic()
+    clock = timeline.tick(clock, now - st.session_state["_replay_tick"])
+    st.session_state["_replay_tick"] = now
+    if timeline.rate:
+        with st.container(horizontal=True, vertical_alignment="center", gap="small"):
+            if clock.playing:
+                if st.button("Pause", icon=":material/pause:", type="primary"):
+                    clock = clock.pause()
+            elif st.button("Play", icon=":material/play_arrow:", type="primary"):
+                clock = (
+                    clock.restart()
+                    if clock.current_timestamp_s >= clock.max_timestamp_s
+                    else clock.play()
+                )
+            st.button(
+                "Step Back",
+                on_click=_step_frame,
+                args=(timeline, False),
+                icon=":material/skip_previous:",
+                disabled=clock.current_timestamp_s <= clock.min_timestamp_s,
+            )
+            st.button(
+                "Step Forward",
+                on_click=_step_frame,
+                args=(timeline, True),
+                icon=":material/skip_next:",
+                disabled=clock.current_timestamp_s >= clock.max_timestamp_s,
+            )
+            if st.button("Restart", icon=":material/replay:"):
+                clock = clock.restart()
+            speed = st.selectbox(
+                "Playback speed",
+                PLAYBACK_SPEEDS,
+                index=_speed_index(clock.playback_speed),
+                format_func=lambda value: f"{value:g}×",
+                width=96,
+                label_visibility="collapsed",
+            )
+            clock = clock.model_copy(update={"playback_speed": speed})
+            st.caption(f"1× = {timeline.rate:.3g} recorded seconds per second")
+    st.session_state["replay_clock"] = clock.model_dump(mode="json")
+    if scheduled != clock.playing:
+        # Register or cancel the fragment's timer. It never runs while paused.
+        st.rerun()
+
+    if timeline.rate:
+        cursor, track, jump = st.columns([1.3, 4, 1.25], vertical_alignment="center")
+        cursor.metric("Current timestamp", f"{clock.current_timestamp_s:,.1f} s")
+        for key in ("_replay_slider", "_replay_jump"):
+            st.session_state[key] = clock.current_timestamp_s
+        track.slider(
+            "Timeline scrubber",
+            min_value=clock.min_timestamp_s,
+            max_value=clock.max_timestamp_s,
+            step=min(0.001, timeline.rate),
+            format="%.3f",
+            key="_replay_slider",
+            on_change=_seek,
+            args=("_replay_slider",),
+            label_visibility="collapsed",
+        )
+        jump.number_input(
+            "Timestamp jump (s)",
+            min_value=clock.min_timestamp_s,
+            max_value=clock.max_timestamp_s,
+            step=min(0.001, timeline.rate),
+            format="%.3f",
+            key="_replay_jump",
+            on_change=_seek,
+            args=("_replay_jump",),
+        )
+    else:
+        st.metric("Current timestamp", f"{clock.current_timestamp_s:g} s")
+        st.caption("Only one timestamp is available. You can inspect this frame and its records.")
+
+    positions = [
+        row.timestamp_s
+        for row in tables.vehicles
+        if row.x is not None
+        and row.y is not None
+        and (filters.vehicle_id is None or row.vehicle_id == filters.vehicle_id)
+    ]
+    active = active_incident_labels(tables, clock.current_timestamp_s, filters.incident_type)
+    if active:
+        # Native text wraps on a narrow screen and is available even if this
+        # source has incident records but no corresponding spatial coordinates.
+        with st.container(horizontal=True, vertical_alignment="center", gap="small"):
+            st.badge(
+                "Active incident" if len(active) == 1 else "Active incidents",
+                icon=":material/warning:",
+                color="orange",
+            )
+            st.text(" · ".join(active))
+    corridor = corridor_figure(
+        tables,
+        clock.current_timestamp_s,
+        vehicle_id=filters.vehicle_id,
+        incident_type=filters.incident_type,
+        annotate_incidents=False,
     )
-    clock = clock.model_copy(update={"playback_speed": speed})
+    if corridor is not None:
+        latest = max(t for t in positions if t <= clock.current_timestamp_s)
+        st.markdown(
+            f"**Vehicle positions**  ·  Latest sample at {latest:g} s"
+            + (
+                "  ·  End of position recording"
+                if clock.current_timestamp_s > max(positions)
+                else ""
+            )
+        )
+        st.plotly_chart(
+            corridor,
+            width="stretch",
+            key="replay_positions",
+            config={"displaylogo": False, "scrollZoom": False},
+        )
+        st.caption(
+            "Each dot shows the last recorded position. Hover for its time, speed and lane. "
+            "The source axes scale independently. Locations are not geographic."
+        )
+    elif positions:
+        st.info(f"The first position for this selection is recorded at {min(positions):g} s.")
+    else:
+        render_unavailable_panel(
+            "Coordinate-plane replay unavailable",
+            ["vehicle_state.csv with x and y fields"],
+            ["EVIDENCE_VEHICLE_COORDINATES_UNAVAILABLE"],
+        )
 
-    step_s = max(1.0, min(30.0, (clock.max_timestamp_s - clock.min_timestamp_s) / 20.0))
-    play_col, pause_col, resume_col, restart_col, back_col, forward_col = st.columns(6)
-    if play_col.button("Play"):
-        clock = clock.play()
-    if pause_col.button("Pause"):
-        clock = clock.pause()
-    if resume_col.button("Resume"):
-        clock = clock.resume()
-    if restart_col.button("Restart"):
-        clock = clock.restart()
-    if back_col.button("Step Back"):
-        clock = clock.step(-step_s)
-    if forward_col.button("Step Forward"):
-        clock = clock.step(step_s)
+    counts = replay_window_counts(tables, clock.current_timestamp_s, filters=filters)
+    st.markdown(f"**Current 60-second window**  ·  ending at {clock.current_timestamp_s:,.1f} s")
+    metrics = [
+        ("Task arrivals", "task_arrivals", bool(tables.tasks)),
+        ("Task completions", "task_completions", bool(tables.tasks)),
+        ("Traffic rows", "traffic_observations", bool(tables.traffic)),
+        ("RSU rows", "infrastructure_observations", bool(tables.infrastructure)),
+        ("Vehicle rows", "vehicle_observations", bool(tables.vehicles)),
+        ("Incidents", "incidents", bool(tables.incidents)),
+    ]
+    columns = st.container(key="tt_counts").columns(len(metrics))
+    for column, (label, name, available) in zip(columns, metrics, strict=True):
+        column.metric(label, counts[name] if available else "—", border=True)
+    if not all(available for _, _, available in metrics):
+        st.caption("A dash means the source has no records for that stream.")
 
-    jump = st.number_input(
-        "Timestamp jump (s)",
-        min_value=float(clock.min_timestamp_s),
-        max_value=float(clock.max_timestamp_s),
-        value=float(clock.current_timestamp_s),
-        step=1.0,
-    )
-    clock = clock.scrub(jump)
 
-    scrubbed = st.slider(
-        "Timeline scrubber",
-        min_value=float(clock.min_timestamp_s),
-        max_value=float(clock.max_timestamp_s),
-        value=float(clock.current_timestamp_s),
-    )
-    clock = clock.scrub(scrubbed)
-    options = replay_filter_options(analysis.validation.canonical)
+def _render_filters(tables: CanonicalTables) -> ReplayFilters:
+    options = replay_filter_options(tables)
     stored_filters = st.session_state.get("replay_filters")
     filters = (
         ReplayFilters.model_validate(stored_filters)
         if isinstance(stored_filters, dict)
         else ReplayFilters()
     )
-    st.subheader("Replay filters")
     vehicle_options = ["All", *options["vehicles"]]
     rsu_options = ["All", *options["rsus"]]
     task_class_options = ["All", *options["task_classes"]]
@@ -154,10 +312,13 @@ def render(config: UiConfig | None = None) -> None:
         disabled=not options["vehicles"],
         width="stretch",
     )
-    if vehicle == "All":
-        vehicle_cols[1].info("Selected: all vehicles")
-    else:
-        vehicle_cols[1].success(f"Selected: {vehicle}")
+    vehicle_cols[1].selectbox(
+        "Vehicle",
+        vehicle_options,
+        key="replay_filter_vehicle",
+        label_visibility="collapsed",
+        disabled=not options["vehicles"],
+    )
     vehicle_cols[2].button(
         "Next",
         key="replay_filter_vehicle_next",
@@ -173,10 +334,11 @@ def render(config: UiConfig | None = None) -> None:
         disabled=vehicle == "All",
         width="stretch",
     )
-    with st.expander("Choose a vehicle directly", expanded=vehicle == "All"):
+    with st.expander("Choose a vehicle directly"):
         if options["vehicles"]:
+            # Keep large imports searchable without creating a widget per vehicle.
             vehicle_grid = st.columns(5)
-            for index, vehicle_id in enumerate(options["vehicles"]):
+            for index, vehicle_id in enumerate(options["vehicles"][:20]):
                 vehicle_grid[index % len(vehicle_grid)].button(
                     vehicle_id,
                     key=f"replay_filter_vehicle_choice_{index}",
@@ -189,7 +351,7 @@ def render(config: UiConfig | None = None) -> None:
             st.caption("No vehicle-state records are available in this bundle.")
     st.caption(
         "The selected vehicle filters vehicle rows, the corridor plane, task events, and replay "
-        "counts. Use a vehicle button or Previous/Next; Clear restores all vehicles."
+        "counts. Search the full list or use the first 20 shortcuts. Clear restores all vehicles."
     )
 
     filter_cols = st.columns(3)
@@ -232,7 +394,6 @@ def render(config: UiConfig | None = None) -> None:
         task_class=None if task_class == "All" else task_class,
         incident_type=None if incident == "All" else incident,
     )
-    st.session_state["replay_clock"] = clock.model_dump(mode="json")
     st.session_state["replay_filters"] = filters.model_dump(mode="json")
 
     def _filter_badge(value: str | None) -> str:
@@ -245,111 +406,63 @@ def render(config: UiConfig | None = None) -> None:
         f"incident {_filter_badge(filters.incident_type)}"
     )
 
-    counts = replay_window_counts(
-        analysis.validation.canonical,
-        clock.current_timestamp_s,
-        filters=filters,
-    )
-    with st.container(border=True):
-        st.markdown(
-            f"**Current 60-second window** ending at {clock.current_timestamp_s:.1f} s "
-            "(filtered counts over recorded evidence)"
-        )
-        count_cols = st.columns(6)
-        count_cols[0].metric("Task arrivals", counts["task_arrivals"], border=True)
-        count_cols[1].metric("Task completions", counts["task_completions"], border=True)
-        count_cols[2].metric("Traffic rows", counts["traffic_observations"], border=True)
-        count_cols[3].metric("RSU rows", counts["infrastructure_observations"], border=True)
-        count_cols[4].metric("Vehicle rows", counts["vehicle_observations"], border=True)
-        count_cols[5].metric("Incidents", counts["incidents"], border=True)
+    return filters
 
-    st.subheader("Synthetic/source corridor plane")
-    corridor = corridor_figure(
-        analysis.validation.canonical,
-        clock.current_timestamp_s,
-        vehicle_id=filters.vehicle_id,
-        incident_type=filters.incident_type,
-    )
-    if corridor is not None:
-        st.caption(
-            "This is a replay of source x/y coordinates, not a geographic map or live position. "
-            "Incident locations remain text metadata unless a source coordinate exists."
-        )
-        st.plotly_chart(corridor, width="stretch")
-    else:
-        render_unavailable_panel(
-            "Coordinate-plane replay unavailable",
-            ["vehicle_state.csv with x and y fields"],
-            ["EVIDENCE_VEHICLE_COORDINATES_UNAVAILABLE"],
-        )
 
-    traffic_rows = traffic_series(analysis.validation.canonical)
-    if traffic_rows:
-        st.plotly_chart(
-            line_figure(
-                traffic_rows,
-                x_key="timestamp_s",
-                y_keys=["count", "average_speed_mps"],
-                title="Traffic count and average speed over time",
-                y_title="Traffic observation",
+def _render_series(tables: CanonicalTables, filters: ReplayFilters) -> None:
+    st.subheader("Full run")
+    traffic, infrastructure, tasks = st.tabs(["Traffic", "Infrastructure", "Tasks"])
+    with traffic:
+        _render_source_panels(
+            traffic_series(tables),
+            group="sensor_id",
+            panels=[
+                ("count", "Traffic count", "Vehicles"),
+                ("average_speed_mps", "Average speed", "Metres per second"),
+            ],
+            missing=(
+                "Traffic panel unavailable",
+                "traffic_obs.csv",
+                "EVIDENCE_TRAFFIC_UNAVAILABLE",
             ),
-            width="stretch",
         )
-    else:
-        render_unavailable_panel(
-            "Traffic panel unavailable", ["traffic_obs.csv"], ["EVIDENCE_TRAFFIC_UNAVAILABLE"]
+    with infrastructure:
+        _render_source_panels(
+            infrastructure_series(tables, rsu_id=filters.rsu_id),
+            group="rsu_id",
+            panels=[
+                ("queue_length", "Queue length", "Tasks"),
+                ("utilisation_fraction", "Utilisation", "Fraction"),
+            ],
+            missing=("RSU panel unavailable", "infra_state.csv", "EVIDENCE_INFRA_UNAVAILABLE"),
         )
-
-    infra_rows = infrastructure_series(
-        analysis.validation.canonical,
-        rsu_id=filters.rsu_id,
-    )
-    if infra_rows:
-        st.plotly_chart(
-            line_figure(
-                infra_rows,
-                x_key="timestamp_s",
-                y_keys=["queue_length", "utilisation_fraction"],
-                title=(
-                    "RSU queue and utilisation over time"
-                    if filters.rsu_id is None
-                    else f"RSU queue and utilisation over time · {filters.rsu_id}"
+    with tasks:
+        task_rows = task_event_series(
+            tables, vehicle_id=filters.vehicle_id, task_class=filters.task_class
+        )
+        if task_rows:
+            st.plotly_chart(
+                line_figure(
+                    task_rows,
+                    x_key="timestamp_s",
+                    y_keys=["arrivals", "completions"],
+                    title=_task_chart_title(filters),
+                    y_title="Tasks",
                 ),
-                y_title="Infrastructure state",
-            ),
-            width="stretch",
-        )
-    else:
-        render_unavailable_panel(
-            "RSU panel unavailable", ["infra_state.csv"], ["EVIDENCE_INFRA_UNAVAILABLE"]
-        )
+                width="stretch",
+            )
+        elif tables.tasks:
+            st.caption("No task events match these filters.")
+        else:
+            render_unavailable_panel(
+                "Task panel unavailable", ["tasks.csv"], ["EVIDENCE_TASKS_UNAVAILABLE"]
+            )
 
-    task_rows = task_event_series(
-        analysis.validation.canonical,
-        vehicle_id=filters.vehicle_id,
-        task_class=filters.task_class,
-    )
-    if task_rows:
-        st.plotly_chart(
-            line_figure(
-                task_rows,
-                x_key="timestamp_s",
-                y_keys=["arrivals", "completions"],
-                title=_task_chart_title(filters),
-                y_title="Tasks",
-            ),
-            width="stretch",
-        )
-    else:
-        render_unavailable_panel(
-            "Task panel unavailable", ["tasks.csv"], ["EVIDENCE_TASKS_UNAVAILABLE"]
-        )
-
-    if analysis.validation.canonical.vehicles:
+    if tables.vehicles:
         with st.expander("Canonical vehicle-state rows", expanded=False):
             vehicle_records = [
                 record
-                for record in analysis.validation.canonical.vehicles
+                for record in tables.vehicles
                 if filters.vehicle_id is None or record.vehicle_id == filters.vehicle_id
             ]
             vehicle_rows = [record.model_dump(mode="json") for record in vehicle_records]
@@ -363,6 +476,24 @@ def render(config: UiConfig | None = None) -> None:
                 hide_index=True,
                 column_config=table_column_config(vehicle_rows, hide_machine_ids=False),
             )
+
+
+def _render_source_panels(
+    rows: list[dict[str, object]],
+    *,
+    group: str,
+    panels: list[tuple[str, str, str]],
+    missing: tuple[str, str, str],
+) -> None:
+    if not rows:
+        render_unavailable_panel(missing[0], [missing[1]], [missing[2]])
+        return
+    for column, (measure, title, unit) in zip(st.columns(len(panels)), panels, strict=True):
+        figure = source_series_figure(rows, group=group, measure=measure, title=title, unit=unit)
+        if figure is None:
+            column.caption(f"{title} is unavailable for this selection.")
+        else:
+            column.plotly_chart(figure, width="stretch")
 
 
 def _speed_index(speed: float) -> int:
@@ -409,10 +540,6 @@ def _render_replay_bundle_selector(
             "filter options. The synthetic stressed-demand demo includes incident evidence."
         ),
     )
-    st.caption(
-        "Filter choices come from this dataset. Select an incident-capable dataset to enable "
-        "the Incident filter."
-    )
     return cast(str, selected)
 
 
@@ -428,9 +555,10 @@ def _preferred_replay_path(
         and current_choice.path.name == "baseline"
         and current_choice.incident_count == 0
     ):
-        incident_choice = next(
+        incident_choice = min(
             (choice for choice in choices if choice.incident_count > 0),
-            None,
+            key=lambda choice: choice.path.name != "stressed_demand",
+            default=None,
         )
         if incident_choice is not None:
             return str(incident_choice.path)

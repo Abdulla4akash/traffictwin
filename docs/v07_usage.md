@@ -18,8 +18,8 @@ authorise source acquisition.
 ## 1. Start from the repository root
 
 ```bash
-cd /path/to/diss-integration
-uv sync
+cd /path/to/traffictwin
+uv sync --locked
 uv lock --check
 ```
 
@@ -30,6 +30,8 @@ directory for a disposable demonstration.
 For a new durable v0.7 workspace, use the path-free preview and exact-confirmation workflow in
 [durable v0.7 workspace creation](v07_durable_workspace.md). A new empty container is still not
 evidence and does not authorise source acquisition.
+
+For a first visit with no server running, `uv run --locked traffictwin start` opens eight synthetic scenarios in `.traffictwin-demo/`. Use `--prepare-only` to build the examples without a server. Section 3 prepares the full 62-scenario workspace separately.
 
 ## 2. Reuse a running synthetic demo
 
@@ -90,7 +92,7 @@ The populated demo supports the normal import-first workflow:
 
 - **Home** and **Guided Demo** for task-oriented navigation;
 - **Bundle Import & Validation** for strict bundle checks;
-- **Run Overview**, **Operations View**, **Infrastructure**, **Journey Time** and the evidence
+- **Run Overview**, **Replay**, **Infrastructure**, **Journey Time** and the evidence
   pages for deterministic synthetic analysis;
 - **What-if Compare**, **Statistical Study**, **Reports** and **Provenance Explorer** for
   comparisons, exports and lineage; and

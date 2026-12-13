@@ -11,6 +11,7 @@ from traffictwin.ingestion.bundle import StreamingBundleImportResult
 from traffictwin.ingestion.streaming import StreamingBundleValidationResult
 from traffictwin.ui.components.badges import badge_markdown, badge_row
 from traffictwin.ui.components.validation import render_validation_report
+from traffictwin.ui.demo_workspace_service import resolve_effective_demo_paths
 from traffictwin.ui.services import (
     ServiceError,
     import_bundle_batch_for_ui,
@@ -22,6 +23,7 @@ from traffictwin.ui.services import (
     validate_bundle_for_ui,
     validate_bundle_streaming_for_ui,
 )
+from traffictwin.ui.services.examples import example_paths
 from traffictwin.ui.state import UiConfig
 from traffictwin.ui.tables import table_column_config
 
@@ -31,22 +33,18 @@ def render(config: UiConfig) -> None:
 
     st.title("Bundle Import & Validation")
     st.caption("Validated bundles are imported as historical or synthetic run evidence.")
-    if st.session_state.get("_v07_navigation_active") and st.button(
-        "Open dissertation experiment results (CSV tables and receipts)",
-        icon=":material/science:",
-    ):
-        st.switch_page("app_pages/experimental_results.py")
     _render_example_shortcuts(config)
-    bundle_path = Path(
-        st.text_input(
-            "Bundle directory or ZIP path",
-            value=str(
-                st.session_state.get(
-                    "selected_bundle_path", config.default_fixture_path / "baseline_valid"
-                )
-            ),
+    if "_tt_import_path" not in st.session_state:
+        st.session_state["_tt_import_path"] = str(
+            st.session_state.get(
+                "selected_bundle_path", config.default_fixture_path / "baseline_valid"
+            )
         )
-    )
+    raw_path = st.text_input("Bundle directory or ZIP path", key="_tt_import_path").strip()
+    if not raw_path:
+        st.info("Enter a local bundle path or choose a synthetic example above.")
+        return
+    bundle_path = Path(raw_path)
     st.session_state["selected_bundle_path"] = str(bundle_path)
     registry_path = Path(
         st.text_input(
@@ -79,9 +77,10 @@ def render(config: UiConfig) -> None:
     analysis = validate_bundle_for_ui(bundle_path, config.metric_engine_config)
     report = analysis.validation.report
     manifest = analysis.validation.manifest
-    badge_row(
-        [report.status.value.upper().replace("_", " "), "IMPORTED" if manifest else "REJECTED"]
-    )
+    labels = [report.status.value.upper().replace("_", " ")]
+    if manifest:
+        labels.append("SYNTHETIC" if manifest.environment.name == "synthetic" else "IMPORTED")
+    badge_row(labels)
 
     if manifest is not None:
         st.subheader("Manifest summary")
@@ -157,42 +156,42 @@ def render(config: UiConfig) -> None:
         st.error("Rejected bundles cannot be imported or used in analysis pages.")
 
 
-def _render_example_shortcuts(config: UiConfig) -> None:
-    """Offer one-click fixture selection without requiring the user to type a path."""
+def _choose_example(bundle: Path, role: str) -> None:
+    """Update the visible field and its durable selection in one widget callback."""
 
+    value = str(bundle)
+    st.session_state["_tt_import_path"] = value
+    st.session_state["selected_bundle_path"] = value
+    st.session_state[f"selected_{role}_run"] = value
+
+
+def _render_example_shortcuts(config: UiConfig) -> None:
+    """Offer the appropriate pair for a checkout or a generated workspace."""
+
+    workspace, _registry = resolve_effective_demo_paths(config)
+    baseline, variation = example_paths(workspace, config.default_fixture_path)
+    if not baseline.is_dir() and not variation.is_dir():
+        return
     with st.container(border=True):
-        st.markdown("**Quick start — open a committed example**")
-        st.caption(
-            "Fixtures are deterministic synthetic bundles stored in the repository. They carry "
-            "`synthetic: true` and never represent Manchester or live traffic."
-        )
-        baseline = config.default_fixture_path / "baseline_valid"
-        variation = config.default_fixture_path / "variation_valid"
-        baseline_exists = baseline.exists()
-        variation_exists = variation.exists()
-        cols = st.columns(2)
-        if cols[0].button(
+        st.markdown("**Try an example**")
+        st.caption("These local synthetic bundles contain no live Manchester traffic.")
+        left, right = st.columns(2)
+        left.button(
             "Open example baseline",
             width="stretch",
             key="bundle_import_example_baseline",
-            disabled=not baseline_exists,
-        ):
-            st.session_state["selected_bundle_path"] = str(baseline)
-            st.session_state["selected_baseline_run"] = str(baseline)
-            st.rerun()
-        if cols[1].button(
+            disabled=not baseline.is_dir(),
+            on_click=_choose_example,
+            args=(baseline, "baseline"),
+        )
+        right.button(
             "Open example variation",
             width="stretch",
             key="bundle_import_example_variation",
-            disabled=not variation_exists,
-        ):
-            st.session_state["selected_bundle_path"] = str(variation)
-            st.session_state["selected_variation_run"] = str(variation)
-            st.rerun()
-        if not baseline_exists:
-            st.caption(f"Example baseline not found: {baseline}")
-        if not variation_exists:
-            st.caption(f"Example variation not found: {variation}")
+            disabled=not variation.is_dir(),
+            on_click=_choose_example,
+            args=(variation, "variation"),
+        )
 
 
 def _render_batch_import(registry_path: Path) -> None:

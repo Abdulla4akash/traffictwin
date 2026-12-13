@@ -68,6 +68,7 @@ from traffictwin.integration.manchester.tfgm_scene import TfgmSceneError
 from traffictwin.integration.manchester.webtris_acquisition import WebtrisAcquisitionError
 from traffictwin.integration.manchester.webtris_scene import WebtrisSceneError
 from traffictwin.integration.manchester.webtris_timeseries import WebtrisMeasurementState
+from traffictwin.ui.demo_workspace_service import is_demo_workspace
 from traffictwin.ui.manchester_operations import (
     FilteredManchesterLayer,
     FilteredManchesterScene,
@@ -298,6 +299,13 @@ def render(config: UiConfig) -> None:
     )
     mode = cast(MapMode, selected or initial_mode)
     workspace = None if config.workspace_path is None else str(config.workspace_path)
+    if config.workspace_path is not None and is_demo_workspace(config.workspace_path):
+        st.info(
+            "This synthetic workspace has no Manchester observations. You can explore the "
+            "labelled examples below. Live sources and accepted records need a separate "
+            "verified v0.7 workspace."
+        )
+        workspace = None
     _watch_live_overlays(workspace)
 
     if mode == "historical_replay":

@@ -9,6 +9,7 @@ from pathlib import Path
 import streamlit as st
 
 from traffictwin.ui.labels import UiPage
+from traffictwin.ui.workbench import page_path
 
 V07_NAVIGATION_ENV = "TRAFFICTWIN_V07_NAVIGATION"
 V07_LEGACY_ROUTER_VALUES = frozenset({"0", "false", "no", "legacy"})
@@ -725,7 +726,7 @@ def v07_navigation_pages() -> dict[str, list[object]]:
         if group == EXPERIMENTAL_RESULTS_PAGE_SPEC.group:
             group_pages.append(
                 st.Page(
-                    EXPERIMENTAL_RESULTS_PAGE_SPEC.script,
+                    page_path(EXPERIMENTAL_RESULTS_PAGE_SPEC.script),
                     title=EXPERIMENTAL_RESULTS_PAGE_SPEC.title,
                     icon=EXPERIMENTAL_RESULTS_PAGE_SPEC.icon,
                     url_path=EXPERIMENTAL_RESULTS_PAGE_SPEC.url_path,
@@ -736,7 +737,7 @@ def v07_navigation_pages() -> dict[str, list[object]]:
                 continue
             group_pages.append(
                 st.Page(
-                    spec.script,
+                    page_path(spec.script),
                     title=spec.page.value,
                     icon=spec.icon,
                     url_path=spec.url_path,
@@ -745,7 +746,7 @@ def v07_navigation_pages() -> dict[str, list[object]]:
             if spec.page is UiPage.HOME and group == MANCHESTER_PAGE_SPEC.group:
                 group_pages.append(
                     st.Page(
-                        MANCHESTER_PAGE_SPEC.script,
+                        page_path(MANCHESTER_PAGE_SPEC.script),
                         title=MANCHESTER_PAGE_SPEC.title,
                         icon=MANCHESTER_PAGE_SPEC.icon,
                         url_path=MANCHESTER_PAGE_SPEC.url_path,
@@ -753,7 +754,7 @@ def v07_navigation_pages() -> dict[str, list[object]]:
                 )
                 group_pages.append(
                     st.Page(
-                        SOURCE_HEALTH_PAGE_SPEC.script,
+                        page_path(SOURCE_HEALTH_PAGE_SPEC.script),
                         title=SOURCE_HEALTH_PAGE_SPEC.title,
                         icon=SOURCE_HEALTH_PAGE_SPEC.icon,
                         url_path=SOURCE_HEALTH_PAGE_SPEC.url_path,
@@ -762,7 +763,7 @@ def v07_navigation_pages() -> dict[str, list[object]]:
         if group == MATCH_REVIEW_PAGE_SPEC.group:
             group_pages.append(
                 st.Page(
-                    MATCH_REVIEW_PAGE_SPEC.script,
+                    page_path(MATCH_REVIEW_PAGE_SPEC.script),
                     title=MATCH_REVIEW_PAGE_SPEC.title,
                     icon=MATCH_REVIEW_PAGE_SPEC.icon,
                     url_path=MATCH_REVIEW_PAGE_SPEC.url_path,
@@ -771,7 +772,7 @@ def v07_navigation_pages() -> dict[str, list[object]]:
         if group == RSU_MONITOR_PAGE_SPEC.group:
             group_pages.append(
                 st.Page(
-                    RSU_MONITOR_PAGE_SPEC.script,
+                    page_path(RSU_MONITOR_PAGE_SPEC.script),
                     title=RSU_MONITOR_PAGE_SPEC.title,
                     icon=RSU_MONITOR_PAGE_SPEC.icon,
                     url_path=RSU_MONITOR_PAGE_SPEC.url_path,
@@ -780,7 +781,7 @@ def v07_navigation_pages() -> dict[str, list[object]]:
         if group == BUS_SESSIONS_PAGE_SPEC.group:
             group_pages.append(
                 st.Page(
-                    BUS_SESSIONS_PAGE_SPEC.script,
+                    page_path(BUS_SESSIONS_PAGE_SPEC.script),
                     title=BUS_SESSIONS_PAGE_SPEC.title,
                     icon=BUS_SESSIONS_PAGE_SPEC.icon,
                     url_path=BUS_SESSIONS_PAGE_SPEC.url_path,
@@ -789,7 +790,7 @@ def v07_navigation_pages() -> dict[str, list[object]]:
         if group == CAMPAIGNS_PAGE_SPEC.group:
             group_pages.append(
                 st.Page(
-                    CAMPAIGNS_PAGE_SPEC.script,
+                    page_path(CAMPAIGNS_PAGE_SPEC.script),
                     title=CAMPAIGNS_PAGE_SPEC.title,
                     icon=CAMPAIGNS_PAGE_SPEC.icon,
                     url_path=CAMPAIGNS_PAGE_SPEC.url_path,
@@ -814,7 +815,7 @@ def v07_navigation_pages() -> dict[str, list[object]]:
             ):
                 group_pages.append(
                     st.Page(
-                        platform_spec.script,
+                        page_path(platform_spec.script),
                         title=platform_spec.title,
                         icon=platform_spec.icon,
                         url_path=platform_spec.url_path,
@@ -833,7 +834,7 @@ def v07_navigation_pages() -> dict[str, list[object]]:
             if exp_spec.group == group:
                 group_pages.append(
                     st.Page(
-                        exp_spec.script,
+                        page_path(exp_spec.script),
                         title=exp_spec.title,
                         icon=exp_spec.icon,
                         url_path=exp_spec.url_path,

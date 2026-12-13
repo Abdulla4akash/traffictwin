@@ -12,6 +12,7 @@ from traffictwin.ingestion.manifest_inference import (
     ManifestInferenceSelections,
     SuggestionStatus,
 )
+from traffictwin.resources import EXAMPLES
 from traffictwin.ui.components.badges import badge_markdown, badge_row
 from traffictwin.ui.components.cards import fingerprint_summary
 from traffictwin.ui.labels import UiPage
@@ -40,8 +41,8 @@ def render(config: UiConfig) -> None:
         "Suggestions are deterministic drafts, not analysis inputs. Confirm or edit every file "
         "mapping explicitly; ambiguous files are never selected automatically."
     )
-    fixture = Path.cwd() / "tests/fixtures/manifest_inference/value_patterns"
-    default_source = fixture if fixture.is_dir() else Path.cwd()
+    fixture = EXAMPLES / "csv"
+    default_source = fixture
     source = Path(
         st.text_input(
             "CSV source directory",

@@ -456,42 +456,35 @@ def test_generated_result_buttons_open_the_selected_result(
     for name in ("TRAFFICTWIN_TOS_DATA_PATH", "BODS_API_KEY", "NATIONAL_HIGHWAYS_API_KEY"):
         monkeypatch.delenv(name, raising=False)
     app_test = vars(import_module("streamlit.testing.v1"))["AppTest"]
-    # Start on Studio so AppTest's page-hash limitation does not return to Home
-    # between submissions. Both branches use the production routing helpers.
-    # Preserve the production app_pages layout for relative switch_page targets.
-    for page in (UiPage.WHATIF_STUDIO, UiPage.COMPARE, UiPage.RUN_OVERVIEW):
-        script = tmp_path / page_script_for(page)
-        script.parent.mkdir(exist_ok=True)
-        script.write_text((Path("src/traffictwin/ui") / page_script_for(page)).read_text())
-    entrypoint = tmp_path / "app.py"
-    entrypoint.write_text(
-        """
+    if router == "v07":
+        from tests.support.workspace_navigation import open_workspace_tool
+
+        from traffictwin.ui.workbench import ENTRYPOINT
+
+        app = app_test.from_file(str(ENTRYPOINT)).run(timeout=30)
+        open_workspace_tool(app, "whatif-studio", timeout=30)
+    else:
+        # An explicit workspace always forces grouped navigation in production.
+        # Exercise the compatibility router separately with the same workspace.
+        entrypoint = tmp_path / "app.py"
+        entrypoint.write_text(
+            """
 import streamlit as st
-from traffictwin.ui.labels import UiPage
 from traffictwin.ui.navigation import select_page
-from traffictwin.ui.navigation_v07 import page_script_for, v07_navigation_requested
 from traffictwin.ui.page_runtime import render_registered_page
 from traffictwin.ui.state import ensure_session_state, load_ui_config
 
 config = load_ui_config()
 ensure_session_state(st.session_state, config)
-if v07_navigation_requested():
-    st.session_state['_v07_navigation_active'] = True
-    pages = [
-        st.Page(page_script_for(page), default=index == 0)
-        for index, page in enumerate((UiPage.WHATIF_STUDIO, UiPage.COMPARE, UiPage.RUN_OVERVIEW))
-    ]
-    st.navigation(pages).run()
-else:
-    st.session_state['_v07_navigation_active'] = False
-    page = select_page()
-    st.session_state['_active_ui_page'] = page
-    render_registered_page(page, config)
+st.session_state['_v07_navigation_active'] = False
+page = select_page()
+st.session_state['_active_ui_page'] = page
+render_registered_page(page, config)
 """
-    )
-    app = app_test.from_file(str(entrypoint))
-    app.session_state["active_page"] = UiPage.WHATIF_STUDIO.value
-    app.run(timeout=30)
+        )
+        app = app_test.from_file(str(entrypoint))
+        app.session_state["active_page"] = UiPage.WHATIF_STUDIO.value
+        app.run(timeout=30)
     assert not app.exception
     next(b for b in app.button if b.label == "Generate comparison").click().run(timeout=30)
     assert not app.exception

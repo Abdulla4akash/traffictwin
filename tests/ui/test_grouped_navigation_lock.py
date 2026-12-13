@@ -14,7 +14,7 @@ def test_supported_launch_lock_overrides_stale_legacy_navigation(
     monkeypatch.setenv("TRAFFICTWIN_GROUPED_NAVIGATION_LOCK", "1")
     app_test = vars(import_module("streamlit.testing.v1"))["AppTest"]
 
-    app = app_test.from_file("src/traffictwin/ui/app.py").run(timeout=20)
+    app = app_test.from_file("src/traffictwin/ui/workbench/app.py").run(timeout=20)
 
     assert not app.exception
     assert not app.radio

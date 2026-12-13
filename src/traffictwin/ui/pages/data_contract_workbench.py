@@ -38,6 +38,7 @@ from traffictwin.data_contract.service import (
     create_new_version_from_parent,
     prepare_handoff_to_manifest,
 )
+from traffictwin.resources import EXAMPLES
 from traffictwin.ui.components.badges import badge_row
 from traffictwin.ui.components.cards import fingerprint_summary
 from traffictwin.ui.labels import UiPage
@@ -82,7 +83,7 @@ def render(config: UiConfig) -> None:
             value=str(
                 st.session_state.get(
                     "dcw_sample_path",
-                    "tests/fixtures/manifest_inference/value_patterns/tasks_expected.csv",
+                    str(EXAMPLES / "csv" / "external_tasks.csv"),
                 )
             ),
         )

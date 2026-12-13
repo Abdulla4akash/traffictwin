@@ -33,7 +33,7 @@ from traffictwin.ui.components.cards import fingerprint_summary, section_header
 from traffictwin.ui.components.unavailable import render_unavailable_panel
 from traffictwin.ui.consequence_cache import session_validate_bundle
 from traffictwin.ui.labels import UiPage
-from traffictwin.ui.navigation import navigation_button
+from traffictwin.ui.navigation import navigation_button, switch_to_script
 from traffictwin.ui.state import UiConfig
 
 _TRACK_HEADINGS = {
@@ -279,7 +279,7 @@ def _render_actions(packet: RecommendationEvidencePacket) -> None:
     columns = st.columns(4)
     with columns[0]:
         if st.button("Open Analyst", key="next_investigation_open_analyst", width="stretch"):
-            st.switch_page("app_pages/analyst.py")
+            switch_to_script("app_pages/analyst.py")
     with columns[1]:
         navigation_button(
             st.button,

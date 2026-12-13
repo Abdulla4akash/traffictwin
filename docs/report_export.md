@@ -3,7 +3,17 @@
 TrafficTwin report export is deterministic template rendering over existing pipeline artifacts.
 It does not use an LLM and does not calculate metrics in the reporting layer.
 
+## From a comparison
+
+In **Comparison → Summary**, choose **Download HTML report**. The report captures the pair and computed values on screen. Its styles are embedded and it opens offline without JavaScript. The comparison highlights task completion, P99 task latency, P95 trip time and peak queue. The workbench preview uses P95 task latency. Check the percentile before comparing values across views. The changed inputs retain the baseline and variation values. Measurements that could not be computed stay unavailable.
+
+**Download comparison JSON** gives the underlying comparison object. For a structured report suitable for the Reports tool’s report comparison and executive summary, generate a `.json` report instead. These two downloads have different schemas.
+
+For a new saved file, open **Reports → Regenerate**, choose the report type and file format, then review the proposed path. The app asks before replacing a report. **Inventory** lists saved reports in the workspace and lets you download one file at a time.
+
 ## Commands
+
+The following examples use the [full demo](standalone_demo.md). Replace `.demo` with `.traffictwin-demo` for the corresponding starter bundles.
 
 ```bash
 traffictwin report run .demo/bundles/baseline --output .demo/reports/run.md

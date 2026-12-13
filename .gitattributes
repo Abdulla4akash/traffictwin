@@ -1,0 +1,5 @@
+# The SUMO manifests verify exact XML bytes on every platform.
+src/traffictwin/resources/examples/sumo/*.xml -text
+tests/fixtures/sumo/square_public/*.xml -text
+# The offline archive is checked byte for byte.
+examples/TrafficTwin-demo.zip binary

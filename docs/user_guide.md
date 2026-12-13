@@ -1,85 +1,36 @@
-# User Guide
+# TrafficTwin user guide
 
-TrafficTwin is an import-first Streamlit prototype. It supports repository-contained synthetic
-fixtures, standard imported historical bundles, and optional read-only inspection of Randy's
-separately supplied TOS Data result package. It can import bounded SUMO 1.27 tripinfo/summary
-outputs, but it does not run Randy/VEC or SUMO and does not provide
-live Manchester or near-live feeds.
+[Install and start](demo_quickstart.md) · [Compare runs](#comparison) · [Replay](#replay) · [Create a variation](#what-if-studio) · [Import SUMO results](#sumo-output-import) · [Export reports](#reports)
 
-## Launching The UI
+## Launching the UI
 
-Install the project first:
+From a source checkout with [uv](https://docs.astral.sh/uv/getting-started/installation/), run the command below. After a pip installation, use `traffictwin start` from a writable folder.
 
 ```bash
-python3.12 -m venv .venv
-source .venv/bin/activate
-python -m pip install -e ".[dev]"
+uv run --locked --python 3.12 traffictwin start
 ```
 
-Launch:
+The first launch prepares eight synthetic scenarios in `.traffictwin-demo/` and opens a local Streamlit server. Repeating the command from the same directory reuses that workspace. Stop the server with **Ctrl+C**. For the larger policy examples, see the [full demo](standalone_demo.md).
 
-```bash
-streamlit run src/traffictwin/ui/app.py
-```
+The starter uses local files and needs no credentials. Follow the [operator guide](v07_usage.md) to open an existing Manchester workspace separately. Access to a tool does not imply that its source data or permissions are available.
 
-The UI reads local paths. The demo fixture paths are:
+## Home and navigation
 
-- `tests/fixtures/bundles/baseline_valid`
-- `tests/fixtures/bundles/variation_valid`
-- `tests/fixtures/bundles/partial_valid`
-- `tests/fixtures/sumo/square_public`
+**Scenario workbench** opens with a baseline and a stressed-demand run. Use **Example variation** to try another pair. The load, queue and speed charts show sampled values over time. The summary table uses the full runs. Missing evidence stays unavailable.
 
-Before launching the UI, diagnose the active runtime without changing it:
+- **Open comparison** sets the active pair and shows the changes, inputs and provenance.
+- **Replay variation** opens the variation at the replay controls. **Inspect variation** opens its run overview.
+- **Create what-if comparison** takes you to [What-If Studio](#what-if-studio) to make a new pair.
 
-```bash
-traffictwin doctor
-traffictwin doctor --workspace .traffictwin-demo
-```
+Changing a preview alone leaves your working pair intact. The sidebar keeps common tools in view. Type part of a name in **Find a tool**, or open **All tools** and filter by category. On a narrow screen, open the sidebar first.
 
-Use `--registry FILE` for immutable schema/integrity inspection or `--bundle PATH --cache-root
-DIRECTORY` for read-only cache status. Missing optional tools and expected unsupported launch
-capabilities stay visible but do not make the core generic import-first runtime unhealthy. A
-blocked requested target returns exit code `1`. See [TrafficTwin doctor](doctor.md).
-
-## Home / Project Status
-
-Use Home to check:
-
-- current phase label;
-- registry path and counts;
-- latest runs where a registry exists;
-- capability manifest;
-- prototype limitations.
-
-Warning: direct simulator launch, live data, full Randy/VEC conversion, and SUMO FCD/other-output
-integration are not implemented.
-The generic adapter and TOS result reader both report direct launch as unsupported.
-
-When no accepted Manchester scene is available, Home shows a static Greater Manchester
-boundary context map (offline ONS December 2025 BGC Generalised 20m, E47000001/E08000003,
-OGL-3.0, Contains OS data © Crown copyright 2025). The view is centred and fitted to the
-study area with no basemap, no live traffic, and no provider telemetry. A caption states
-“Static geographic context — no live or observed traffic scene is loaded.” If an accepted
-Manchester scene exists, that scene takes precedence and the static fallback is not shown.
-If the offline boundary asset cannot be loaded, Home falls back to a truthful text state.
-
-Home includes visible primary actions for **Create what-if comparison** (What-If Studio,
-synthetic/deterministic/local, not Manchester observation or live forecast), **Explore
-Manchester**, **Start Guided Demo**, and **Open latest run**. **Create scenario** (Scenario
-Builder) remains available below the primary row. These actions are available in the main page
-content, so the first workflow — **Home → What-If Studio → Compare** — does not depend on
-opening Streamlit's sidebar on a phone. The What-If entry caption states: “What-If Studio
-generates a deterministic synthetic baseline/variation pair locally — SYNTHETIC / DETERMINISTIC /
-LOCAL. It is not Manchester observation, not a live traffic forecast, and does not run SUMO, VEC,
-a provider feed, or an admitted research campaign.” **Consequence Lenses** (**Results → Consequence Lenses**)
-is now implemented as a curated traffic/VEC consequence view over the existing deterministic
-comparison engine; Portfolio Explorer and Challenge Seeds (**Results → Portfolio Explorer**) are
-likewise implemented in this build — challenge seeds are representable-only declarations with no
-generic execution path (see the Portfolio Explorer section below).
+The [first comparison walkthrough](demo_quickstart.md#read-the-first-result) explains the completion counts and the limits of this example. For an install-free tour, [download the offline explorer](../examples/TrafficTwin-demo.zip?raw=true), extract it and open `index.html`.
 
 ## Guided Demo
 
-Guided Demo presents two evidence tracks without introducing a second analysis pipeline:
+Open **Guided Demo** and choose **Start Synthetic Demo** for a first visit. The live bus and historical tours need an appropriate source and show what is missing when it is unavailable. Bus locations describe the vehicles in that feed, not general traffic.
+
+The manual guided workflow offers two evidence tracks.
 
 - **Standalone synthetic** follows experiment planning, bundle validation, metrics, a new
   **Build a what-if experiment** (What-If Studio), comparison, historical replay, diagnostics,
@@ -193,39 +144,23 @@ Steps:
 The builder exposes only the current synthetic generator model. It does not launch Randy, SUMO, or
 any live data source.
 
-## What-If Studio (V2-S1)
+## What-If Studio
 
-What-If Studio provides the V2 one-click what-if pair orchestration. It reuses the existing
-synthetic generator and ordinary validation/registry services. It does not run SUMO, VEC,
-a provider feed, or an admitted research campaign.
+Build two deterministic local runs and compare their outputs. The studio uses TrafficTwin’s synthetic generator. SUMO, provider feeds and research campaigns have separate workflows.
 
-Evidence: every surface is labelled **SYNTHETIC / DETERMINISTIC / LOCAL** and explicitly
-**not** Manchester observation, not a live traffic forecast, not SUMO/VEC execution, and not
-research admission. The banner states: “This studio generates a deterministic synthetic
-baseline and intervention through TrafficTwin’s local generator. It does not run SUMO, VEC,
-a provider feed or an admitted research campaign.”
+1. Choose a synthetic baseline. In **Demand**, adjust vehicle count, task arrivals or congestion.
+2. Review **Incident**, **Infrastructure**, **Task mix** and **Run details**. An incident can alter the number of open lanes. A roadside unit’s processing capacity and the number of tasks that can wait in its queue are different settings.
+3. Select **Preview changed ledger** to see each changed input, its original value and its proposed value. The preview updates on submission. To study a single input, check for other differences before continuing.
+4. Select **Generate comparison**. The studio validates both bundles, checks that their experiment and baseline identifiers agree, then publishes and registers the pair together.
+5. Keep the receipt with the pair ID, run IDs, validation status and fingerprints. Choose **Open Compare (pre-filled)** or inspect either run in **Run Overview**.
 
-Distinction: **What-If Studio** creates validated baseline/variation bundles (software
-evidence) and registers the pair for Compare. **Platform → What-If Composer** predicts from
-a bounded surrogate fit and drafts unsigned research campaigns; it cannot approve or execute.
+An identical request reuses the verified pair. An incomplete pair or a conflicting destination produces an error. Choose a new name or inspect the existing files before retrying. The studio stages both outputs before publication and protects unrelated files.
 
-Journey:
-
-1. Choose an existing synthetic preset as the baseline.
-2. Define an intervention from the closed set: incident/event enabled/type/location/start/duration/lanes/demand multiplier, congestion/demand multiplier, vehicle count, task arrival rate and T1/T2/T3 mix, RSU count/capacity, and synthetic policy profile.
-3. Review the deterministic changed-parameter ledger (canonical field paths, lexical ordering, baseline and variation values, no unchanged rows, no LLM prose).
-4. Click **Generate comparison** — the service stages outside final locations, generates both bundles, validates both through the ordinary path, confirms pair compatibility (same experiment identity, variation links to baseline via `baseline_seed_id`, unique scenario IDs, same reproducibility seed unless deliberately changed), publishes both only when the complete pair succeeds, registers both, and sets `selected_bundle_path`, `selected_baseline_run`, `selected_variation_run` plus a small typed receipt for V2-S2.
-5. Inspect the success receipt (pair ID `whatif-<name>-<short-digest>`, request/pair fingerprint, baseline/variation IDs, validation standing, synthetic/evidence labels) and continue to **Compare**, baseline **Run Overview**, or variation **Run Overview**.
-
-Transaction and idempotency: the pair is one product transaction. On any failure (generation, validation, compatibility, publish, or registration) no partial bundle or registry state remains, staging is removed, unrelated data is preserved, and a typed user-readable failure is returned. No broad destructive overwrite is enabled. Path safety uses `pathlib`-aware resolved containment checks, not string prefixes. An exact retry returns the verified existing pair; the same sanitised pair ID with changed content refuses; an existing unrelated non-empty destination refuses; a corrupt/partial pair is not treated as success. Pair fingerprints are deterministic; no absolute private path enters a publication-safe receipt.
-
-Supported intervention fields are intentionally bounded (general congestion/demand, vehicle count, task arrival rate and T1/T2/T3 mix, RSU count/capacity, synthetic policy profile, incident/event controls). Traffic-light programmes, alternative-route optimisation, real provider feeds, learned forecasting, cloud controls, or generic SUMO execution are not part of this slice.
-
-Limitations: consequence lenses, Portfolio Explorer, Manchester calibration, provider activation, research admission, and formal user evaluation remain separate gated tracks and are not performed here. The existing Compare page is the first downstream result surface.
+**What-If Composer** is a separate tool. It uses a bounded surrogate fit to produce predictions and unsigned campaign drafts. Generating a draft grants no research approval.
 
 ## Bundle Import & Validation
 
-Use this page to validate a bundle path without pretending that rejected data is usable.
+Open **Import runs** to validate a run bundle before you add it to the registry. Try one of the example buttons first. A CSV on its own needs a manifest and field mappings. See the [Data Contract Workbench](#data-contract-workbench).
 
 The ordinary bundle path accepts manifest-declared plain CSV, gzip-compressed CSV, and flat scalar
 Parquet files. The Declared Files table shows `format` and `compression`; filename suffixes are not
@@ -357,29 +292,15 @@ See the [general external-source contract](integration/external_source_contract.
 
 ## SUMO Output Import
 
-The page now begins with **Controlled one-click SUMO run**: pick the closed
-`synthetic_square_smoke` preset, review the discovered SUMO readiness and factual workload,
-enter a new output directory, confirm the synthetic run, and press **Validate, Run and
-Import**. TrafficTwin preflights, runs SUMO in the foreground with a fixed argv, verifies
-the pinned inputs stayed byte-identical, and validates plus imports the outputs through the
-ordinary adapter below. If no supported SUMO 1.27.x binary is installed the exact reason is
-shown and the button stays disabled (install with `brew install sumo` yourself; TrafficTwin
-never installs software or substitutes a fake process). **Imported controlled SUMO execution
-records** lists registered runs from the registry and survives restarts. Results are
-synthetic evidence only. See the
-[controlled SUMO guide](integration/sumo_controlled_execution.md).
+Open **Import SUMO**. The [packaged example](../src/traffictwin/resources/examples/sumo/README.md) contains completed output files from a synthetic SUMO run. You can inspect them without installing SUMO.
 
-Use this page for an existing SUMO 1.27 result directory containing `sumo-source.yaml`,
-`tripinfo.xml`, and `summary.xml`.
+1. Review **Completed SUMO outputs**. Of 142 trip records, 127 vehicles departed and 41 reached their destination. TrafficTwin retains records of vehicles that never left as source observations. The summary contains 1,800 time steps.
+2. Inspect the network summary, validation findings, source hashes and trip metrics. The summary’s `running` value measures network occupancy. It cannot stand in for traffic passing a counter during an interval.
+3. Select **Import SUMO Results** to register an accepted run and its metrics. Repeating the same import reuses its registry entry. Check **Previously imported SUMO runs** for stored records.
 
-1. Enter the result-directory and registry paths.
-2. Inspect source URL, version, licence, retrieval date, redistribution declaration, and raw hashes.
-3. Review incomplete/undeparted trip findings and the source-specific summary charts.
-4. Check deterministic canonical trip metrics.
-5. Select **Import SUMO Results** only after validation is accepted.
+For your own SUMO 1.27.x output, point the page at a directory with `sumo-source.yaml`, `tripinfo.xml` and `summary.xml`. Review the [output contract and licence fields](integration/sumo_output_adapter.md). Floating car data (FCD) is outside this mapping.
 
-The page never launches SUMO. Summary `running` is network occupancy, not a canonical interval
-traffic count. FCD stays unavailable until a separate mapping is approved.
+**Run the controlled SUMO example** is optional. It requires a supported local SUMO 1.27.x executable, a new output directory and explicit confirmation. Only the `synthetic_square_smoke` preset is available. The [controlled run guide](integration/sumo_controlled_execution.md) explains the input checks, execution and receipt. Importing completed files never starts the simulator.
 
 ## TOS Data Import
 
@@ -512,28 +433,15 @@ analysis.
 
 ## Replay
 
-Replay is historical replay only.
+Use **Home → Replay variation** or choose **Replay** in the sidebar. Confirm the **Replay dataset** and the `SYNTHETIC` or `IMPORTED` badge. This page replays saved records. It never requests a live feed.
 
-Expected labels:
+1. Try **Stressed Demand** with **Vehicle samples** selected. Press **Play**, then **Pause**. At 1×, this five-minute recording takes 20 seconds. The speed label shows how many recorded seconds pass each second.
+2. Enter `150` in **Timestamp jump (s)**. The synthetic congestion incident is active. **Step Back** and **Step Forward** visit the adjacent recorded samples at 120 and 180 seconds. Moving the slider or stepping pauses playback. **Restart** plays from the beginning.
+3. Expand **Replay filters** and select a vehicle to follow its recorded path. Search the vehicle list, use **Previous** and **Next**, or choose from the first 20 shortcuts. Filter tasks by class, infrastructure by roadside unit (RSU), or incidents by type. The window counts cover the preceding 60 seconds, including both endpoints. A dash means the stream has no records.
+4. Choose **All events** to include later trip arrivals and task events. At 800 seconds the last position sample is still at 300 seconds. Hover on a dot for that vehicle’s own sample time. The chart never predicts a new position. Its x and y axes use independent scales.
+5. Inspect the full-run tabs below the player. Traffic sensors and RSUs have separate traces. Counts, speed, utilisation and queue length have their own units.
 
-- `HISTORICAL REPLAY`
-- `SYNTHETIC` or `IMPORTED`
-
-Choose the **Replay dataset** first. The selector lists validated top-level bundles and reports the
-number of distinct vehicles and incident records in each. In the standalone demo, Replay initially
-uses **Stressed Demand**, which contains both vehicle and synthetic-incident evidence; choose
-**Baseline** when an incident-free reference is needed.
-
-The replay clock filters imported timestamps. It does not consume wall-clock live data. If
-coordinates are absent, the UI shows time-series and tables rather than fabricating a map.
-
-Controls include play, pause, resume, restart, timestamp jump, scrubber, speed presets, step
-forward/back, and filters for vehicle, RSU, task class, and incident type where evidence exists.
-Vehicle has a direct button grid plus **Previous**, **Next**, and **Clear** controls; the active
-vehicle is confirmed above the grid. Current 60-second counts are displayed as metric cards so
-filter changes are immediately visible. This avoids relying on a long dropdown on small screens.
-Changing the replay dataset resets its clock and filters. A filter is disabled only when the
-selected validated bundle contains no matching evidence.
+Changing datasets resets the clock and filters. A single timestamp opens as a still frame. Runs without position data can still show traffic, infrastructure or task records. See the [illustrated example](../examples/README.md#replay-a-congestion-incident).
 
 ## Run Overview
 
@@ -672,24 +580,18 @@ contracts remain unavailable.
 
 ## Comparison
 
-Compare an accepted baseline and variation.
+Open a pair from Home or What-If Studio, or select the baseline and variation yourself. Check compatibility before interpreting the differences.
 
-The page shows:
+| Tab | What to look for |
+| --- | --- |
+| **Summary** | Read the headline changes, units and availability. Download a self-contained HTML report or the comparison JSON. |
+| **All metrics** | Compare baseline, variation, absolute and relative changes. A percentage-point change in a rate differs from a relative percentage change. |
+| **Changed inputs** | Inspect the original and changed settings. Without seed snapshots the input differences can be unavailable. |
+| **Provenance** | Trace a difference to its accepted records and review the source graph. |
 
-- compatibility checks;
-- changed seed parameters when seed snapshots are available;
-- baseline value;
-- variation value;
-- absolute delta;
-- relative delta;
-- neutral direction: increased, decreased, unchanged, or unavailable.
-- selectable difference provenance over both complete accepted-row ledgers. Direct additive
-  formulas show reconciled signed terms; percentiles and other non-decomposable scalar metrics show
-  eligible lineage without weights. JSON/CSV downloads retain the non-causality statement.
-- a bounded provenance graph tab for metric, rule, and run traces, with safe/structure-only
-  disclosure, exact omission counts, node inspection, and DOT/GraphML downloads.
+Direct additive formulas can show signed contributions. A percentile shows eligible records without inventing individual weights. The graph reports omitted nodes and can be exported in DOT or GraphML. See [difference provenance](difference_provenance.md) for the interpretation of the JSON and CSV exports.
 
-Warning: TrafficTwin does not automatically label a change as better or worse unless a metric definition safely supports that interpretation. Current comparison wording is descriptive.
+An increase or decrease describes the two runs. Several settings can change together. The comparison alone cannot attribute the difference to one cause.
 
 ## Journey-Time Lens
 
@@ -909,8 +811,9 @@ These JSON documents are useful for reproducibility, tests, and dissertation app
 
 ## Reports
 
-Reports lists deterministic JSON, Markdown, HTML, PDF, LaTeX, and SVG report/export artifacts in the
-active workspace.
+Use **Inventory** to search the active workspace by file name, report type, scenario or format. Choose a saved report to download. The most recently saved files appear first.
+
+In **Regenerate**, choose a single run, comparison, diagnostic or full report and select HTML, PDF, Markdown or JSON. Check the proposed bundle paths and destination. Give your report a new filename or confirm replacement of the existing file. Select **Regenerate Selected Report** to save and download the result. The JSON format preserves a structured report for **Compare** and **Exports**.
 
 You can:
 
@@ -1287,42 +1190,23 @@ committed to the repository.
 
 ## Standalone Demo Workspace
 
-For a complete offline demonstration:
+Use separate folders for the eight-scenario starter and the 62-scenario demonstration. Both put inputs under `bundles/` and generated files under `reports/` and `exports/`.
 
 ```bash
+traffictwin start --prepare-only
 traffictwin demo initialise .demo
 traffictwin demo launch .demo
 ```
 
-The Home page will show a `Standalone Demo` section when the UI is launched through
-`traffictwin demo launch`. Use the generated bundles under `.demo/bundles/` in the same pages as
-ordinary imported bundles. The generated reports under `.demo/reports/` can be opened directly or
-regenerated with `traffictwin report ...` commands.
-
-Reset only with explicit confirmation:
-
-```bash
-traffictwin demo reset .demo --yes
-```
-
-Warnings:
-
-- Standalone data is synthetic.
-- Synthetic policy profiles are not real trained algorithms.
-- The standalone demo does not enable direct launch, Randy/VEC execution, SUMO execution, or live
-  data. The separate SUMO Output Import page remains import-only.
+Reopen a workspace to continue your session. Resetting a marked demonstration replaces its contents, including your local changes. See the [standalone guide](standalone_demo.md) before resetting. The policy profiles are synthetic. Creating a demonstration never runs an external simulator or connects to a live source.
 
 ## Public Synthetic Dashboard
 
-Create the static demonstration with:
-
 ```bash
-traffictwin release stage-demo-site .demo --output public
+traffictwin release stage-demo-site .traffictwin-demo --output public
 ```
 
-Open `public/index.html` or deploy the directory through the included Netlify configuration. The
-scenario selector displays existing precomputed synthetic metrics and diagnostic statuses. It is not
-the Streamlit application and does not run calculations in the browser.
+Open `public/index.html`. The offline explorer displays the baseline and five synthetic variations with time-series controls, recorded metrics, diagnostic statuses and report links. See [deployment](deployment.md) for the staged files and verification process.
 
 ## Private TOS Supervisor Pack
 

@@ -8,6 +8,7 @@ from typing import Literal
 import streamlit as st
 
 from traffictwin.ui.labels import PAGE_DESCRIPTIONS, UiPage
+from traffictwin.ui.workbench import page_path
 
 PAGE_GROUPS: dict[str, list[UiPage]] = {
     "Workspace": [
@@ -102,6 +103,12 @@ def activate_page(page: UiPage) -> None:
     st.session_state["active_page"] = page.value
 
 
+def switch_to_script(script: str) -> None:
+    """Switch to a package page from either the standalone or legacy entry point."""
+
+    st.switch_page(page_path(script))
+
+
 def redirect_pending_v07_page(current_page: UiPage) -> None:
     """Consume one callback-requested candidate route at top-level execution."""
 
@@ -119,7 +126,7 @@ def redirect_pending_v07_page(current_page: UiPage) -> None:
 
     from traffictwin.ui.navigation_v07 import page_script_for
 
-    st.switch_page(page_script_for(target))
+    switch_to_script(page_script_for(target))
 
 
 def navigation_button(
@@ -143,7 +150,7 @@ def navigation_button(
         if button(label, **kwargs):
             from traffictwin.ui.navigation_v07 import page_script_for
 
-            st.switch_page(page_script_for(page))
+            switch_to_script(page_script_for(page))
         return
     button(label, on_click=activate_page, args=(page,), **kwargs)
 

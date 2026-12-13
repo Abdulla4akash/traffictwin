@@ -48,7 +48,7 @@ def render_source_caption(analysis: BundleAnalysis) -> None:
     source = "SYNTHETIC" if manifest and manifest.environment.name == "synthetic" else "IMPORTED"
     fingerprint = analysis.validation.fingerprint
     st.caption(
-        f"Data source: {source} | Bundle: {analysis.source_path} | "
+        f"Data source: {source} | Bundle: {Path(analysis.source_path).name} | "
         f"Fingerprint: `{fingerprint_summary(fingerprint)}`"
     )
     if fingerprint:

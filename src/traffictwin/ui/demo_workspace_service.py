@@ -8,16 +8,16 @@ knowledge.
 
 from __future__ import annotations
 
+import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
 import streamlit as st
 
+from traffictwin.demo.workspace import DEFAULT_DEMO_WORKSPACE_PATH as DEFAULT_DEMO_WORKSPACE_PATH
 from traffictwin.demo.workspace import initialise_workspace, workspace_status
 from traffictwin.ui.state import UiConfig
-
-DEFAULT_DEMO_WORKSPACE_PATH = Path(".traffictwin-demo")
 
 _ACTIVE_DEMO_WORKSPACE_KEY = "_active_demo_workspace_path"
 _ACTIVE_REGISTRY_KEY = "active_registry_path"
@@ -66,7 +66,7 @@ def inspect_demo_workspace(path: str | Path | None) -> DemoWorkspaceResult:
         )
     try:
         status = workspace_status(workspace)
-    except (OSError, ValueError) as exc:
+    except (OSError, sqlite3.Error, ValueError) as exc:
         return DemoWorkspaceResult(
             status="failed",
             path=workspace,
@@ -110,6 +110,7 @@ def ensure_demo_workspace(
     path: str | Path | None = None,
     *,
     allow_existing: bool = True,
+    starter: bool = False,
 ) -> DemoWorkspaceResult:
     """Create a deterministic demo workspace at ``path`` if absent.
 
@@ -135,7 +136,7 @@ def ensure_demo_workspace(
     # rather than failing — the UI should treat this as a harmless rerun.
     try:
         status = workspace_status(workspace)
-    except (OSError, ValueError) as exc:
+    except (OSError, sqlite3.Error, ValueError) as exc:
         return DemoWorkspaceResult(
             status="failed",
             path=workspace,
@@ -163,7 +164,7 @@ def ensure_demo_workspace(
         )
 
     try:
-        result = initialise_workspace(workspace)
+        result = initialise_workspace(workspace, starter=starter)
     except FileExistsError as exc:
         return DemoWorkspaceResult(
             status="failed",
@@ -226,12 +227,12 @@ def _coerce_workspace_path(path: str | Path | None) -> Path | None:
     return Path(raw)
 
 
-def _is_valid_workspace(path: Path) -> bool:
+def is_demo_workspace(path: Path) -> bool:
     """Return True only for a workspace that contains a valid marker."""
 
     try:
         return workspace_status(path).valid_workspace
-    except (OSError, ValueError):
+    except (OSError, sqlite3.Error, ValueError):
         return False
 
 
@@ -259,12 +260,12 @@ def resolve_effective_demo_paths(config: UiConfig) -> tuple[Path | None, Path]:
     session_workspace = st.session_state.get(_ACTIVE_DEMO_WORKSPACE_KEY)
     session_registry = st.session_state.get(_ACTIVE_REGISTRY_KEY)
 
-    if workspace is not None and not _is_valid_workspace(workspace):
+    if workspace is not None and not is_demo_workspace(workspace):
         workspace = None
 
     if workspace is None and isinstance(session_workspace, str) and session_workspace.strip():
         candidate_ws = Path(session_workspace.strip())
-        if _is_valid_workspace(candidate_ws):
+        if is_demo_workspace(candidate_ws):
             workspace = candidate_ws
 
     if isinstance(session_registry, str) and session_registry.strip():

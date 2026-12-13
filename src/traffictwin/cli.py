@@ -1,4 +1,4 @@
-"""Command-line interface for Phase 1 TrafficTwin workflows."""
+"""Command-line interface for TrafficTwin."""
 
 from __future__ import annotations
 
@@ -25,8 +25,13 @@ from traffictwin.baseline_registry.cli import app as baseline_registry_cli_app
 from traffictwin.case_studies import build_synthetic_case_study_pack
 from traffictwin.config.capabilities import default_export_import_manifest, manifest_to_plain_dict
 from traffictwin.config.seed_io import SeedIOError, load_seed, normalise_seed_file
-from traffictwin.demo.launcher import launch_workspace
-from traffictwin.demo.workspace import initialise_workspace, reset_workspace, workspace_status
+from traffictwin.demo.launcher import launch_workspace, run_launch_plan
+from traffictwin.demo.workspace import (
+    DEFAULT_DEMO_WORKSPACE_PATH,
+    initialise_workspace,
+    reset_workspace,
+    workspace_status,
+)
 from traffictwin.diagnostics.cross_rule import cross_rule_reasoning_contract
 from traffictwin.diagnostics.report import DiagnosticReport
 from traffictwin.diagnostics.sensitivity import analyse_nearest_flip
@@ -577,7 +582,10 @@ from traffictwin.synthetic.scenarios import list_preset_names, preset_config
 from traffictwin.synthetic.validation import verify_synthetic_path
 from traffictwin.workspace_activation.cli import app as workspace_activation_cli_app
 
-app = typer.Typer(no_args_is_help=True, help="TrafficTwin research-software CLI.")
+app = typer.Typer(
+    no_args_is_help=True,
+    help="Compare traffic and edge-computing scenarios. Run 'traffictwin start' to begin.",
+)
 registry_app = typer.Typer(no_args_is_help=True, help="Metadata registry commands.")
 bundle_app = typer.Typer(no_args_is_help=True, help="Run-bundle commands.")
 metrics_app = typer.Typer(no_args_is_help=True, help="Deterministic metric commands.")
@@ -1149,6 +1157,40 @@ def _vec_write_new(path: Path, payload: str) -> None:
         raise VecInterfaceError(f"refusing to overwrite VEC output: {path}") from exc
 
 
+@app.command("start", rich_help_panel="Get started")
+def start_command(
+    path: Annotated[
+        Path, typer.Argument(file_okay=False, help="New or existing synthetic workspace.")
+    ] = DEFAULT_DEMO_WORKSPACE_PATH,
+    port: Annotated[int, typer.Option("--port", min=1024, max=65535)] = 8501,
+    prepare_only: Annotated[
+        bool,
+        typer.Option(
+            "--prepare-only", help="Prepare the examples and exit without starting a server."
+        ),
+    ] = False,
+    headless: Annotated[
+        bool, typer.Option("--headless", help="Start the server without opening a browser.")
+    ] = False,
+) -> None:
+    """Create or reopen a local example workspace and explore the first comparison."""
+
+    if not (path / "workspace.yaml").is_file():
+        typer.echo("Preparing the synthetic examples and reports…")
+    try:
+        plan = launch_workspace(path, dry_run=True, port=port, starter=True, headless=headless)
+        typer.echo(f"TrafficTwin · synthetic examples in {plan.workspace}")
+        typer.echo("Compare baseline and stressed demand, then try What-If Studio.")
+        if prepare_only:
+            typer.echo(f"Reports: {plan.workspace / 'reports'}")
+            return
+        typer.echo(f"Opening http://127.0.0.1:{port}  ·  Press Ctrl+C to stop.")
+        run_launch_plan(plan)
+    except (OSError, ValueError, RuntimeError) as exc:
+        typer.echo(f"Could not start TrafficTwin: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+
+
 @app.command("validate-seed")
 def validate_seed(
     path: Annotated[Path, typer.Argument(exists=True, dir_okay=False, readable=True)],
@@ -1397,7 +1439,7 @@ def capsule_verify_command(
         raise typer.Exit(code=1)
 
 
-@app.command("doctor")
+@app.command("doctor", rich_help_panel="Get started")
 def doctor_command(
     workspace: Annotated[Path | None, typer.Option("--workspace", file_okay=False)] = None,
     registry: Annotated[Path | None, typer.Option("--registry", dir_okay=False)] = None,
@@ -4177,7 +4219,7 @@ def demo_initialise_command(
 
     try:
         result = initialise_workspace(path, force=force)
-    except (FileExistsError, ValueError, PermissionError) as exc:
+    except (OSError, ValueError) as exc:
         typer.echo(str(exc), err=True)
         raise typer.Exit(code=1) from exc
     typer.echo("TrafficTwin standalone demo workspace initialised.")
@@ -4198,7 +4240,7 @@ def demo_reset_command(
 
     try:
         result = reset_workspace(path, yes=yes)
-    except (FileNotFoundError, ValueError, PermissionError) as exc:
+    except (OSError, ValueError) as exc:
         typer.echo(str(exc), err=True)
         raise typer.Exit(code=1) from exc
     typer.echo(f"workspace reset: {result.path}")
@@ -4221,7 +4263,7 @@ def demo_status_command(
     typer.echo(f"reports: {status.report_count}")
     typer.echo(f"comparisons: {status.comparison_count}")
     typer.echo(f"diagnostics: {status.diagnostics_status}")
-    typer.echo("synthetic: true")
+    typer.echo("synthetic: true" if status.valid_workspace else "synthetic: unknown")
     for message in status.messages:
         typer.echo(f"warning: {message}")
     if not status.valid_workspace:
@@ -4265,7 +4307,7 @@ def demo_launch_command(
 
     try:
         plan = launch_workspace(path, dry_run=dry_run, port=port)
-    except (FileExistsError, ValueError) as exc:
+    except (OSError, ValueError, RuntimeError) as exc:
         typer.echo(str(exc), err=True)
         raise typer.Exit(code=1) from exc
     typer.echo("TrafficTwin standalone demo uses synthetic fixture data only.")

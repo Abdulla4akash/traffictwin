@@ -12,6 +12,25 @@ traffictwin --help
 
 Most commands print human-readable summaries. Commands with `--format json` print machine-readable JSON. Validation or processing failures return non-zero exit codes.
 
+## Start
+
+```bash
+traffictwin start
+traffictwin start "my demo" --headless --port 8502
+traffictwin start .traffictwin-demo --prepare-only
+traffictwin demo status .traffictwin-demo
+```
+
+`traffictwin start [PATH]` creates eight synthetic scenarios or opens a marked demo folder. `PATH` defaults to `.traffictwin-demo` under the current directory. Supply a new directory, an empty folder or a valid demo. Keep real workspaces separate.
+
+| Option | Behaviour |
+| --- | --- |
+| `--port` | Listen on the loopback interface. Defaults to 8501 and accepts 1024 through 65535. |
+| `--headless` | Keep the server running without opening a browser. |
+| `--prepare-only` | Create or check the workspace, print the reports folder and exit. No server starts. |
+
+The [full demo](standalone_demo.md) includes multi-policy experiments. Use `traffictwin demo initialise .demo` for those 62 scenarios in a separate directory. Use [the operator guide](v07_usage.md) for existing Manchester workspaces.
+
 ## Seed Commands
 
 ### `traffictwin validate-seed PATH`

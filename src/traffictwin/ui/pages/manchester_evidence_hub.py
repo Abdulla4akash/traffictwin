@@ -13,7 +13,7 @@ from traffictwin.ui.manchester_evidence_hub import (
     ScientificGateState,
     build_manchester_hub_view,
 )
-from traffictwin.ui.navigation import navigation_button
+from traffictwin.ui.navigation import navigation_button, switch_to_script
 from traffictwin.ui.tables import ColumnDisplay, table_column_config
 
 
@@ -203,7 +203,7 @@ def render() -> None:
     st.subheader("Next actions")
     cols = st.columns(3)
     if cols[0].button("Open Manchester Operations", key="hub_next_manchester_ops"):
-        st.switch_page("app_pages/manchester.py")
+        switch_to_script("app_pages/manchester.py")
     navigation_button(
         cols[1].button, "Open Scenario Builder", UiPage.SCENARIO, key="hub_next_scenario"
     )

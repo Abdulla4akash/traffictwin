@@ -98,10 +98,7 @@ PAGE_DESCRIPTIONS: dict[UiPage, str] = {
     UiPage.MANIFEST_WIZARD: (
         "Suggest CSV mappings deterministically, edit them, and confirm before analysis."
     ),
-    UiPage.SUMO_IMPORT: (
-        "Validate and import immutable SUMO tripinfo and summary XML outputs without launching "
-        "SUMO."
-    ),
+    UiPage.SUMO_IMPORT: ("Explore completed SUMO output or run the controlled synthetic example."),
     UiPage.TOS_DATA: (
         "Inspect and import documented TOS evaluation summaries and historical source arrays."
     ),
@@ -246,8 +243,9 @@ REQUIRED_PROTOTYPE_NOTICE = (
     "Current prototype supports synthetic fixtures, imported run bundles, historical replay, and "
     "deterministic diagnostic hypotheses. Exact VEC execution is request-preflight-gated in its "
     "dedicated workbench. The opt-in Manchester Operations workflow supports private, controlled "
-    "BODS bus-position and National Highways operational snapshots; generic/SUMO launch, "
-    "continuous city-road telemetry remains unavailable. Configured BODS polling runs every "
+    "BODS bus-position and National Highways operational snapshots. Only the controlled "
+    "synthetic preset can run in SUMO. Continuous city-road telemetry remains unavailable. "
+    "Configured BODS polling runs every "
     "minute while the server is active. A configured "
     "local server refreshes the three National Highways operational layers every five minutes."
 )

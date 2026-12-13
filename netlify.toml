@@ -1,5 +1,5 @@
 [build]
-  command = "python -m pip install . && traffictwin demo initialise .netlify-demo && traffictwin release stage-demo-site .netlify-demo --output public"
+  command = "python -m pip install . && traffictwin start .netlify-demo --prepare-only && traffictwin release stage-demo-site .netlify-demo --output public"
   publish = "public"
 
 [build.environment]

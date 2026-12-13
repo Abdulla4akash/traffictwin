@@ -1,42 +1,28 @@
-# Deployment
+# Sharing and deployment
 
-TrafficTwin has two deployment targets. They intentionally expose different capabilities.
+Use the offline explorer when a reader only needs to inspect examples. Use the local app or container to create scenarios and import your own files.
+
+## Offline explorer
+
+[Download the demo ZIP](../examples/TrafficTwin-demo.zip?raw=true), extract the folder and open `index.html`. Keep the reports beside the page. No server, account or network connection is required.
+
+![The offline explorer with a stressed-demand comparison, sampled chart, time control and readings for both runs.](images/offline-demo.png)
+
+The explorer contains one baseline and five synthetic variations. Select a signal and move the time control to compare a pair of samples. The metrics, rule statuses and reports are precomputed. Their values describe the entire run. The five HTML reports also open with JavaScript disabled.
+
+Generate your own local copy of the site from a checkout with [uv](https://docs.astral.sh/uv/getting-started/installation/).
+
+```bash
+uv run --locked traffictwin start .netlify-demo --prepare-only
+uv run --locked traffictwin release stage-demo-site .netlify-demo --output public
+uv run --locked python scripts/build_example_archive.py --check
+```
+
+Open `public/index.html`. Staging checks the example data before writing the site. Use a fresh output path to keep an earlier build. The last command independently rebuilds the distribution in a temporary directory and checks the bytes against `examples/TrafficTwin-demo.zip`.
 
 ## Netlify Static Demonstration
 
-The Netlify target is a synthetic-only static research dashboard. It contains precomputed metrics,
-existing diagnostic-rule statuses, and deterministic reports for six standalone scenarios. A
-client-side scenario selector changes which precomputed values are displayed; it does not calculate
-metrics or run Python in the browser.
-
-Current public deployment: <https://traffictwin-research-demo.netlify.app>
-
-The deployed page is suitable for sharing as a synthetic software demonstration. It is not the full
-Streamlit application, a live traffic service, or a publication of Randy/TOS results.
-
-Build locally:
-
-```bash
-traffictwin demo initialise .netlify-demo
-traffictwin release stage-demo-site .netlify-demo --output public
-```
-
-Preview with the Netlify CLI:
-
-```bash
-netlify dev --dir public
-```
-
-The root `netlify.toml` performs the same build. The generated `site-manifest.json` records:
-
-- `synthetic: true`;
-- `live_data: false`;
-- `external_integration: false`;
-- scenario identifiers;
-- package and licence status;
-- SHA-256 hashes for staged pages.
-
-Randy's package is never read by the Netlify build and is not copied into `public/`.
+The [Netlify configuration](../netlify.toml) stages the same example site into `public/`. The generated `site-manifest.json` includes scenario IDs, package and licence status, source flags and file hashes. It declares `synthetic: true`, `live_data: false` and `external_integration: false`. Staging is a local operation. Publishing needs a separate deployment.
 
 ## Streamlit Container
 
@@ -45,11 +31,12 @@ synthetic workspace:
 
 ```bash
 docker build -t traffictwin:0.7.0 .
-docker run --rm -p 8501:8501 traffictwin:0.7.0
+docker run --rm -p 127.0.0.1:8501:8501 traffictwin:0.7.0
 ```
 
-The container exposes `8501` and includes a Streamlit health check. It does not include TOS data,
-SUMO files, checkpoints, credentials, or direct-launch support.
+Open [127.0.0.1:8501](http://127.0.0.1:8501). The app runs as a non-root user and the image includes a Streamlit health check. The disposable container contains the starter, packaged CSV and completed synthetic SUMO files. It needs no TOS data, simulator binary, checkpoint or credential. Download reports before stopping it. Files saved inside the container are removed with `--rm`.
+
+Keep this local workbench on loopback. It can read files and write outputs inside its environment. Do not expose it as an unauthenticated public service.
 
 ## TOS Atlas Publication
 

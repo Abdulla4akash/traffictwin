@@ -4,14 +4,14 @@ This guide describes how to work on the current TrafficTwin prototype without we
 
 ## Supported Python
 
-The package declares Python 3.11 or newer. The local quality-gate environment used during this documentation pass is Python 3.12.
+The package declares Python 3.11 or newer. CI targets Python 3.11 and 3.12. [Contributing](../CONTRIBUTING.md) covers the local checks, examples and archive boundary.
 
 ## Setup
 
 ```bash
 python3.12 -m venv .venv
 source .venv/bin/activate
-python -m pip install -e ".[dev]"
+python -m pip install -e ".[dev,vec-runner]"
 ```
 
 To develop or inspect the optional external TOS Data result reader:
@@ -23,7 +23,7 @@ python -m pip install -e ".[dev,tos]"
 For the committed dependency graph:
 
 ```bash
-uv sync --extra dev --extra tos
+uv sync --locked --extra dev --extra vec-runner
 uv lock --check
 ```
 
@@ -259,7 +259,7 @@ kind requires contract, ADR, schema, golden, CLI, UI-service, and compatibility 
 
 1. Add page logic under [ui/pages/](../src/traffictwin/ui/pages/).
 2. Add a label in [ui/labels.py](../src/traffictwin/ui/labels.py).
-3. Add routing in [ui/app.py](../src/traffictwin/ui/app.py).
+3. Register the route in [navigation_v07.py](../src/traffictwin/ui/navigation_v07.py). The [Streamlit entry point](../src/traffictwin/ui/workbench/app.py) lives apart from the internal renderer directory to keep Streamlit’s automatic page discovery off.
 4. Put reusable display pieces under [ui/components/](../src/traffictwin/ui/components/).
 5. Call library services through [ui/services.py](../src/traffictwin/ui/services.py).
 6. Add tests for service models, chart/table data, state, and page guards.

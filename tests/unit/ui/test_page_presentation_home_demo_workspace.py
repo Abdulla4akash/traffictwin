@@ -73,7 +73,9 @@ def test_home_create_demo_workspace_creates_and_shows_success() -> None:
         assert not app.exception
         success = " ".join(str(item.value) for item in app.success)
         info = " ".join(str(item.value) for item in app.info)
-        assert "62" in success
+        assert "8 runs" in success
+        assert app.title[0].value == "Scenario workbench"
+        assert app.selectbox(key="tt_example").value == "stressed_demand"
         assert "synthetic" in success.lower()
         assert "Manchester" in info
         assert (workspace / "workspace.yaml").exists()
@@ -110,7 +112,7 @@ def test_home_effective_workspace_hides_create_after_session_creation() -> None:
         assert "Create demo workspace" not in labels
 
 
-def test_home_create_demo_workspace_updates_kpis_in_one_click() -> None:
+def test_home_create_full_demo_workspace_updates_kpis_in_one_click() -> None:
     """One click must create the workspace and immediately show 62/3 KPIs."""
 
     with tempfile.TemporaryDirectory() as tmp:
@@ -124,7 +126,9 @@ def test_home_create_demo_workspace_updates_kpis_in_one_click() -> None:
         input_widget.set_value(str(workspace)).run(timeout=30)
         assert not app.exception
 
-        app.button(key="home_create_demo_workspace").click().run(timeout=30)
+        app.checkbox(key="home_full_demo").check().run(timeout=30)
+        # The complete multi-policy library also builds the larger study artifacts.
+        app.button(key="home_create_demo_workspace").click().run(timeout=180)
         assert not app.exception
 
         # Flash message survives the rerun

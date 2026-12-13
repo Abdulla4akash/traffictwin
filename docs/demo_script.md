@@ -2,18 +2,23 @@
 
 This supervisor-ready demonstration uses repository synthetic fixtures only. It does not require Randy, SUMO, external services, or live data.
 
-## Pre-Demo Setup
+## Short demonstration
+
+Run `uv run --locked traffictwin start` from a checkout or follow the [installation guide](demo_quickstart.md). If you only need to discuss results, extract the [offline ZIP](../examples/TrafficTwin-demo.zip?raw=true) and open `index.html` instead.
+
+1. Leave **Stressed demand** selected and switch to **Queue**. At 210 seconds, three tasks are waiting at the first roadside unit in the baseline and four in the variation.
+2. Read out the completion counts for the full runs, 31 of 33 and 12 of 54. Compare the denominators as well as the rates.
+3. Open **Comparison → Changed inputs** and show that several inputs differ. Explain why the pair alone cannot establish which change caused the difference.
+4. Download the HTML report from **Summary**. Return to Home and try **Partial evidence**. A gap in the evidence must stay visible.
+5. In the installed app, open **Import SUMO**. The packaged XML demonstrates validation without running a simulator. Use **What-If Studio** for a new synthetic pair.
+
+## Full demonstration setup
+
+The extended walkthrough uses the larger multi-policy workspace. Create it in a separate directory. Stop the first server with **Ctrl+C** if it is still using port 8501.
 
 ```bash
-uv sync
-uv run pytest
-uv run traffictwin demo initialise .demo
-```
-
-Launch:
-
-```bash
-uv run traffictwin demo launch .demo
+uv run --locked traffictwin demo initialise .demo
+uv run --locked traffictwin demo launch .demo
 ```
 
 ## Fixture Paths
@@ -32,13 +37,12 @@ uv run traffictwin demo launch .demo
 
 ## Script
 
-1. Open Home / Project Status.
-   - Say: "This is the standalone prototype. It is synthetic/import-first only."
-   - Show the Standalone Demo section.
-   - Show direct launch is unsupported and unknown capabilities stay unknown.
+1. Open **Home** and inspect **Scenario workbench**.
+   - Identify the synthetic source and show the active baseline and variation.
+   - Type part of a tool name to show how to reach specialist pages.
 
-2. Select **Start Guided Demo**.
-   - Show the eight-stage **Standalone synthetic** track.
+2. Open **Guided Demo** from the sidebar.
+   - Choose **Start Synthetic Demo** for the presentation. For the manual workflow below, select the nine-stage **Standalone synthetic** track.
    - Explain the separation between simulation artifacts, TrafficTwin's deterministic pipeline,
      and researcher interpretation.
    - If the authorised external package is configured, switch to **Randy/TOS imported simulation**
@@ -151,13 +155,7 @@ uv run traffictwin diagnose evidence .demo/exports/trivial_multi_algorithm_evide
 
 ## Limitations Statement
 
-Use this exact wording if challenged:
-
-> The current prototype demonstrates the reproducible TrafficTwin workflow using synthetic
-> fixtures and generic imported bundles. It also has optional read-only TOS result inspection, but
-> it does not execute Randy's environment, parse raw SUMO XML, use Manchester sensors/live feeds,
-> or provide direct launch, LLM rendering, or XAI. The source audit documents the remaining
-> canonical and execution blockers.
+> The standalone examples demonstrate reproducible software behaviour. The values come from generated records. They cannot establish a live traffic condition or the effect of a policy in Manchester. The SUMO adapter reads completed XML. A controlled example run has a separate confirmation step and requires a supported local simulator.
 
 ## Optional TOS Results Workbench Demo
 
@@ -198,14 +196,7 @@ uv run traffictwin provenance export tests/fixtures/bundles/baseline_valid \
 
 ## Cleanup
 
-Remove temporary exported JSON or registry files created during the demo:
-
-```bash
-rm -f evidence-baseline.json diagnostic-baseline.json
-rm -f data/registry/demo.sqlite
-```
-
-Do not delete repository fixtures.
+Stop the local server with **Ctrl+C** and keep reports you want to share. Reopening the demo reuses the same registry and bundles.
 
 Related documents:
 

@@ -21,15 +21,14 @@ from traffictwin.integration.manchester.national_highways_auto_refresh import (
     ensure_national_highways_auto_refresh,
 )
 from traffictwin.integration.manchester.national_highways_live import NationalHighwaysLiveError
-from traffictwin.ui.guided_runtime import consume_guided_legacy_navigation
 from traffictwin.ui.navigation import render_sidebar_context, select_page
 from traffictwin.ui.navigation_v07 import (
     v07_navigation_pages,
     v07_navigation_requested,
 )
-from traffictwin.ui.page_runtime import render_registered_page
 from traffictwin.ui.state import UiConfig, ensure_session_state, load_ui_config
 from traffictwin.ui.theme import apply_research_theme
+from traffictwin.ui.workspace_navigation import render_workspace_navigation
 
 GROUPED_NAVIGATION_LOCK_ENV = "TRAFFICTWIN_GROUPED_NAVIGATION_LOCK"
 
@@ -53,7 +52,7 @@ def main() -> None:
     """Run the Streamlit application."""
 
     config = load_ui_config()
-    st.set_page_config(page_title=config.page_title, layout="wide")
+    st.set_page_config(page_title=config.page_title, page_icon=":material/route:", layout="wide")
     apply_research_theme()
     ensure_session_state(st.session_state, config)
     _ensure_configured_national_highways_auto_refresh(config)
@@ -69,15 +68,18 @@ def main() -> None:
             variation = config.default_fixture_path / "stressed_demand"
             if variation.exists():
                 st.session_state["selected_variation_run"] = str(variation)
-    # Branding is deliberately not a page-level heading: every registered page
-    # supplies the one h1 that describes its own content.
-    st.sidebar.markdown("**TrafficTwin**")
-    st.sidebar.caption("Import-first research UI")
     if _grouped_navigation_locked() or v07_navigation_requested():
         st.session_state["_v07_navigation_active"] = True
-        navigation = st.navigation(v07_navigation_pages(), position="sidebar", expanded=False)
+        pages = v07_navigation_pages()
+        navigation = st.navigation(pages, position="hidden")
+        render_workspace_navigation(pages, navigation)
         navigation.run()
         return
+
+    from traffictwin.ui.guided_runtime import consume_guided_legacy_navigation
+    from traffictwin.ui.page_runtime import render_registered_page
+
+    st.sidebar.markdown("**TrafficTwin**")
     st.session_state["_v07_navigation_active"] = False
     consume_guided_legacy_navigation()
     page = select_page()
