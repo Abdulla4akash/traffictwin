@@ -4,8 +4,8 @@ type: software
 title: "TrafficTwin"
 version: 0.7.0
 authors:
-  - given-names: "Abdulla Al Mamun"
-    family-names: "Akash"
+  - given-names: "S M Abdulla Al"
+    family-names: "Mamun"
 abstract: >-
   Import-first research software for deterministic analysis of intelligent
   transportation and vehicular edge-computing experiment evidence.

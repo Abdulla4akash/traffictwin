@@ -1,8 +1,28 @@
 # TrafficTwin
 
+**Research platform for reproducible what-if analysis of urban traffic and vehicular edge computing (VEC).**
+
+TrafficTwin imports simulation and field evidence, validates it against a data contract, computes deterministic metrics, compares scenarios and traces every reported number back to its source rows. It was built as the software for the MSc dissertation *Dynamic Resource Management for Intelligent Transportation System Applications* (University of Manchester, 2026).
+
+> **Looking for the current release?** [TrafficTwin Studio](https://github.com/Abdulla4akash/traffictwin-studio) is the maintained successor, with a [live demo](https://abdulla4akash.github.io/traffictwin-studio/), an Apache 2.0 licence and shorter documentation. This repository keeps the full development history, the dissertation-era releases (`v0.7.0` to `v0.85`) and the private-data integrations. The experimental study that used the platform is in [traffictwin-vec-research](https://github.com/Abdulla4akash/traffictwin-vec-research).
+
+## At a glance
+
+| Question | Answer |
+| --- | --- |
+| Problem | Traffic and VEC experiments produce results that are hard to compare and hard to trace back to their inputs. |
+| Approach | Import-first design. Standard run bundles pass through validation, unit handling, deterministic metrics and provenance before any comparison. |
+| Evidence | Synthetic demonstrations and SUMO 1.27 acceptance data in the repository, plus the test suite described in [Testing And Quality](#testing-and-quality). |
+| Try it | [Ten-Minute Standalone Demo](#ten-minute-standalone-demo), with no simulator, credentials or external data. |
+| Limits | A research prototype. Bundled data are synthetic. See the [Data-Mode Disclaimer](#data-mode-disclaimer) and [Licence Status](#licence-status). |
+
+The optional VEC integrations read an evaluator and a results package from a collaborator's separate VEC research environment (named Randy's TOS/VEC materials in the technical documentation). Those materials are not included, and the platform runs without them.
+
+## Release Status In Detail
+
 TrafficTwin is an import-first research software prototype for reproducible urban traffic and vehicular edge-computing what-if analysis. It defines versioned scenario seeds, imports standard run bundles, validates and canonicalises source files, computes deterministic metrics, builds EvidencePacks, compares scenarios, evaluates deterministic diagnostic hypotheses, and traces results back to source rows through the Provenance Explorer. OffloadLens is the VEC analysis module inside the platform.
 
-Status: `v0.7.0` research prototype. The repository is usable without Randy's VEC
+Status: `v0.7.0` research prototype. The repository is usable without the upstream VEC
 environment, external services, or live feeds. All bundled demonstration and SUMO acceptance data
 is synthetic. The import-only SUMO adapter accepts checksummed 1.27 tripinfo/summary outputs, and
 the confirmation-gated manifest wizard can suggest generic CSV mappings without making them
@@ -36,9 +56,10 @@ Manchester display boundaries and a downloadable aggregate-only source-status ma
 not provide continuous traffic flow, measured road speed, congestion, complete city-road coverage,
 traffic-signal phases, raw/position public export, or a change to the immutable `v0.6.0` tag.
 
-Public synthetic demonstration: <https://traffictwin-research-demo.netlify.app>. This static site
-shows precomputed repository-generated scenarios and reports. It is not the full Streamlit
-application and contains no Randy/TOS artifacts or live Manchester data.
+Public synthetic demonstration: <https://abdulla4akash.github.io/traffictwin-studio/>, hosted by
+TrafficTwin Studio. The earlier static site at `traffictwin-research-demo.netlify.app` is no longer
+online. The demonstration shows precomputed repository-generated scenarios and reports. It is not
+the full Streamlit application and contains no Randy/TOS artifacts or live Manchester data.
 
 For the current local synthetic-versus-real-workspace startup procedure, start with the
 [v0.7 local usage runbook](docs/v07_usage.md). For installation, end-to-end workflows, 38 concrete
@@ -507,7 +528,8 @@ traffictwin release stage-demo-site .netlify-demo --output public
 
 The full Streamlit interface requires a Python runtime and is provided through the root
 `Dockerfile`; the Netlify target is a static, interactive view over precomputed synthetic values.
-The current deployment is <https://traffictwin-research-demo.netlify.app>. See
+The earlier deployment at `traffictwin-research-demo.netlify.app` is no longer online. The maintained
+public demonstration is <https://abdulla4akash.github.io/traffictwin-studio/>. See
 [docs/deployment.md](docs/deployment.md).
 
 ## Architecture Overview
@@ -713,9 +735,9 @@ Machine-readable software citation metadata is provided in [CITATION.cff](CITATI
 OPS-04 research object contains a separate archive-specific `CITATION.cff`; see
 [RO-Crate research objects and citation](docs/research_objects.md).
 
-Dissertation citation details are not final. Suggested text remains:
+Suggested text:
 
-> Abdulla Al Mamun Akash. TrafficTwin: an import-first research software prototype for traffic and vehicular edge-computing what-if analysis. MSc dissertation project, 2026.
+> S M Abdulla Al Mamun. TrafficTwin: an import-first research software prototype for traffic and vehicular edge-computing what-if analysis. Software for the MSc dissertation *Dynamic Resource Management for Intelligent Transportation System Applications*, University of Manchester, 2026.
 
 ## Licence Status
 
